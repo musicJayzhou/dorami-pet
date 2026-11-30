@@ -76,5 +76,8 @@
     "file": null,
     "trimStartSec": 0.0,
     "label": "内置默认对峙音"
+  },
+  "behavior": {
+    "handoverPose": "duel"
   }
 }

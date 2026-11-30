@@ -1,6 +1,9 @@
 # CharacterSpec v1 角色包契约规格书（冻结版）
 
 > **状态**：v1 冻结（Frozen）  
+> **增量修订**：  
+> - v1.1（2026-12-01 增量：新增 `whiskers`/`eyebrows`，旧包不受影响；`schemaVersion` 仍为 `1`，未知字段忽略策略不变）  
+> - v1.2 增量：新增 `behavior.handoverPose` / `behavior.howl`（角色级可选换猫行为配置，向后兼容 v1.0/v1.1 旧包；详见 [`docs/character-howl.md`](./character-howl.md)）  
 > **对应机器 Schema**：[`docs/character.schema.json`](./character.schema.json)（JSON Schema Draft 2020-12）  
 > **适用应用**：Dorami Pet（`identifier = "dev.zhenp.dorami"`，纯矢量 Canvas 2D 渲染器 `src/pet/`）
 
@@ -75,6 +78,7 @@ characters/
 | `palette` | `object` | 见 3.4 | 是 | — | 配色槽位表（6 项核心槽位必填）。 |
 | `pattern` | `object` | 见 3.5 | 是 | — | 花纹类型、密度、条宽、区域及可选斑块。 |
 | `audio` | `object` | 见 3.6 | 否 | `{ file: null, trimStartSec: 0, label: "" }` | 角色专属交接对峙音频配置。 |
+| `behavior` | `object` | 见 3.7 | 否 | `{ handoverPose: "duel" }` | 角色级可选行为配置（v1.2 增量）；缺省时保持既有默认行为。 |
 
 ### 3.2 `proportions` 比例参数字段
 
@@ -104,7 +108,8 @@ characters/
 | `features.coatLength` | `string` | `short` \| `medium` \| `long` \| `curly` \| `feathered` | 是 | — | 毛长与外轮廓质感模块。 |
 | `features.eyes` | `string` | `round` \| `almond` \| `wide` \| `bead` | 是 | — | 眼型模块。 |
 | `features.pupil` | `string` | `slit` \| `round` \| `none` | 否 | `"slit"` | 瞳孔形态（猫科常用 `slit`，犬/兔常用 `round`，豆豆眼可用 `none`）。 |
-| `features.whiskers` | `integer` | `[0, 3]` | 否 | `3` | 单侧胡须根数（犬/鸟可设 `0`）。 |
+| `features.whiskers` | `string`（兼容 v1.0 `integer`） | `none` \| `short` \| `long` \| `drooping`（向后兼容 v1.0 整数 `[0, 3]`） | 否 | `"none"` | 口鼻两侧的须状毛，按长度与下垂程度分级（v1.1 增量；旧包整数 `0..3` 表示单侧根数，继续兼容不受影响）。 |
+| `features.eyebrows` | `string` | `none` \| `subtle` \| `bushy` \| `arched` | 否 | `"none"` | 眼睛上方的眉状毛簇，`bushy` 用于梗犬类（v1.1 增量）。 |
 | `features.wings` | `string` | `none` \| `folded` \| `tufted` | 否 | `"none"` | 翼部特征模块（主要用于 `avian` 家族）。 |
 | `features.showNose` | `boolean` | `true` \| `false` | 否 | `true` | 是否独立绘制鼻头/喙部填充（纯黑猫为 `false`）。 |
 | `features.showInnerEar` | `boolean` | `true` \| `false` | 否 | `false` | 是否绘制内耳三角填充（黄粽子为 `true`，黑猫/暹罗为 `false`）。 |
@@ -158,6 +163,17 @@ characters/
 | `audio.trimStartSec` | `number` | `[0.0, 55.0]` | 否 | `0.0` | 当 `audio.wav` 原始时长 > `5.0s` 时的裁切起点（秒）。 |
 | `audio.label` | `string` | 长度 `0..64` | 否 | `""` | 展示用音效标签。 |
 
+### 3.7 `behavior` 角色行为字段（v1.2 增量）
+
+| 字段名 | 类型 | 取值域 / 枚举（含钳制范围） | 必填 | 缺省值 | 说明 |
+|---|---|---|---|---|---|
+| `behavior.handoverPose` | `string` | `duel` \| `howl` | 否 | `"duel"` | 换猫（交接）对峙相位姿态：`duel` 为默认双宠顶额头对峙；`howl` 为单宠仰天长啸（不出现对面第二只宠物）。 |
+| `behavior.howl` | `object` | 见下表 | 否 | `{ headTilt: 0.9, mouthOpen: 0.85, chestLift: 0.7, tailLift: 0.6 }` | 当 `handoverPose` 为 `"howl"` 时的姿态参数微调；`handoverPose` 为 `"duel"` 时忽略。 |
+| `behavior.howl.headTilt` | `number` | `[0.6, 1.2]`（钳制） | 否 | `0.9` | 仰头程度倍率：头部绕颈部枢轴相对坐姿上仰，对应仰角映射到 `+0°～+55°`。 |
+| `behavior.howl.mouthOpen` | `number` | `[0.0, 1.0]`（钳制） | 否 | `0.85` | 下颌张开幅度：线性映射到 `0°～28°` 下颌开合角。 |
+| `behavior.howl.chestLift` | `number` | `[0.0, 1.0]`（钳制） | 否 | `0.7` | 胸腔上提幅度：长啸时前胸上挺与微扩程度。 |
+| `behavior.howl.tailLift` | `number` | `[0.0, 1.0]`（钳制） | 否 | `0.6` | 尾巴上扬幅度：长啸时尾部抬升与上扬程度。 |
+
 ---
 
 ## 4. 枚举全集
@@ -172,17 +188,36 @@ characters/
 | `avian` | 鸟 | 蛋形/水滴形躯干、收拢双翼锚点、喙部替代口鼻、跳跃式步态（文鸟、鹦鹉、猫头鹰、小鸡等） |
 | `generic` | 通用 | 中性圆润四足/桌面萌宠骨架（仓鼠、豚鼠、熊、水豚、熊猫、原创团子等） |
 
-### 4.2 可插拔特征模块（`features`）
+### 4.2 特征模块库
 
-| 模块 | 合法枚举值与含义 |
-|---|---|
-| `ears` | `pointed`（尖立耳）、`rounded`（圆立耳）、`folded`（折耳）、`floppy`（垂耳）、`long-upright`（长立耳）、`tufted`（簇毛尖耳）、`none`（无外耳） |
-| `muzzle` | `cat`（猫吻）、`short-snout`（短圆吻）、`long-snout`（长吻）、`rabbit`（兔 Y 吻）、`beak-short`（短圆喙）、`beak-hooked`（弯钩喙）、`flat`（扁平简约） |
-| `tail` | `tapered`（渐细长尾）、`fluffy`（蓬松大尾）、`curled`（上卷尾）、`bob`（短圆球尾）、`feathered`（扇形尾羽）、`none`（无尾） |
-| `coatLength` | `short`（短毛光滑）、`medium`（中长毛微蓬）、`long`（长毛蓬松腮毛与胸毛）、`curly`（卷毛柔波轮廓）、`feathered`（羽面光滑与头羽质感） |
-| `eyes` | `round`（标准圆眼）、`almond`（杏仁眼）、`wide`（大圆眼）、`bead`（豆豆眼） |
-| `pupil` | `slit`（竖瞳）、`round`（圆瞳）、`none`（无独立瞳孔） |
-| `wings` | `none`（无翼）、`folded`（收拢双翼）、`tufted`（蓬松小翼） |
+可插拔特征模块库全部归属 `features` 区块，所有模块均绑定在内置家族骨架锚点之上（严禁新建骨架）：
+
+| 模块 | 类别 | 必填 | 缺省值 | 合法枚举值与含义 | 适用家族 |
+|---|---|---|---|---|---|
+| `ears` | 耳 | 是 | — | `pointed`（尖立耳）、`rounded`（圆立耳）、`folded`（折耳）、`floppy`（垂耳）、`long-upright`（长立耳）、`tufted`（簇毛尖耳）、`none`（无外耳） | `feline` / `canine` / `leporid` / `generic`（`avian` 常用 `none` 或 `tufted`） |
+| `muzzle` | 口鼻 | 是 | — | `cat`（猫吻）、`short-snout`（短圆吻）、`long-snout`（长吻）、`rabbit`（兔 Y 吻）、`beak-short`（短圆喙）、`beak-hooked`（弯钩喙）、`flat`（扁平简约） | 全家族（按物种择优：`feline`→`cat`、`canine`→`short-snout`/`long-snout`、`leporid`→`rabbit`、`avian`→`beak-*`、`generic`→`flat`/`short-snout`） |
+| `tail` | 尾 | 是 | — | `tapered`（渐细长尾）、`fluffy`（蓬松大尾）、`curled`（上卷尾）、`bob`（短圆球尾）、`feathered`（扇形尾羽）、`none`（无尾） | 全家族（`avian` 常用 `feathered`/`none`，`leporid` 常用 `bob`） |
+| `coatLength` | 毛长 | 是 | — | `short`（短毛光滑）、`medium`（中长毛微蓬）、`long`（长毛蓬松腮毛与胸毛）、`curly`（卷毛柔波轮廓）、`feathered`（羽面光滑与头羽质感） | 全家族（`avian` 常用 `feathered`） |
+| `wings` | 翼 | 否 | `"none"` | `none`（无翼）、`folded`（收拢双翼）、`tufted`（蓬松小翼） | `avian`（其余家族取 `none`） |
+| `eyes` | 眼型 | 是 | — | `round`（标准圆眼）、`almond`（杏仁眼）、`wide`（大圆眼）、`bead`（豆豆眼） | 全家族 |
+| `pupil` | 瞳孔 | 否 | `"slit"` | `slit`（竖瞳）、`round`（圆瞳）、`none`（无独立瞳孔） | 全家族（`feline` 常用 `slit`，`canine`/`leporid`/`generic` 常用 `round`） |
+| `whiskers` | 胡须（v1.1 新增） | 否 | `"none"` | `none`（无）、`short`（短须）、`long`（长而外扩须，如西高地白梗）、`drooping`（下垂须）；向后兼容 v1.0 整数 `0..3`（单侧根数） | `canine` / `feline` |
+| `eyebrows` | 眉毛（v1.1 新增） | 否 | `"none"` | `none`（无）、`subtle`（淡雅小弧眉）、`bushy`（蓬松毛簇眉，用于梗犬类）、`arched`（上扬弧眉） | `canine` / `feline` |
+
+#### 4.2.1 `whiskers` 与 `eyebrows` 渲染器实现说明
+
+> 本节为渲染器（`src/pet/**`）的契约级绘制约定，不涉及代码实现；用于确保各家族在坐姿、按键伸爪、鼠标跟随与交接对峙中风格一致且不破坏既有内置猫科回归基线。
+
+1. **胡须（`features.whiskers`）**：
+   - **几何形态**：从口鼻两侧各绘制 `2–3` 条贝塞尔曲线（`none` 时跳过绘制）。`short` 与 `long` 控制须线长度与外扩幅度（`long` 明显伸出口鼻两侧，匹配西高地等梗犬的识别性长须）；`drooping` 在曲线控制点与末端增加向下垂的弧度。
+   - **颜色与线宽**：v1.1 形态枚举下颜色取 `palette.body` 压暗 15%（使浅色/纯白被毛上的胡须清晰可辨）；描边宽度随宠物 `scale` 等比缩放，但**不得随 `bubbleScale` 变化**（保持气泡缩放与宠物主体完全解耦）。
+   - **v1.0 旧包兼容**：遇到旧包整型 `whiskers: 0..3`（如内置 `huangzongzi`/`black`/`siamese` 的 `3`）时，`0` 等效 `none`，`1..3` 保留原有单侧根数与 `palette.whisker`/`outerWhisker` 绘制逻辑，确保三内置猫包像素回归零漂移。
+2. **眉毛（`features.eyebrows`）**：
+   - **几何形态**：在左右眼上方各绘制 1 簇（共 2 簇）眉状毛（`none` 时跳过绘制）。`subtle` 用轻巧单弧表达微凸眉弓；`bushy` 用 `3–5` 个短弧簇叠合出梗犬式蓬松眉（轮廓在眼上方明显外凸）；`arched` 用平滑上扬弧表达灵动/警觉神态。
+   - **颜色**：主填充色同 `palette.body`（可辅以极轻的 `palette.outline` 边界以区分眉簇与额头轮廓）。
+3. **隐私模式与减弱动态（`privacyMode` / `reducedMotion`）**：
+   - 两者均须严格遵守 `privacyMode`（隐私模式生效时与头部一体隐藏/替换，不得残留孤立胡须或眉簇）。
+   - 两者均须严格遵守 `reducedMotion`：开启 `reducedMotion` 时取消胡须微颤、眉簇随呼吸/打字/对峙的摆动动画，仅保留静态几何形状。
 
 ### 4.3 花纹类型与生效区域（`pattern`）
 
@@ -193,13 +228,25 @@ characters/
 | `pattern.patches[].region` | `head`（头部）、`torso`（躯干）、`earLeft`（左耳）、`earRight`（右耳）、`tail`（尾巴） |
 | `pattern.patches[].colorSlot` | `pattern`（主花纹色）、`belly`（腹毛色）、`secondaryBody`（次主体色） |
 
+### 4.4 交接行为姿态（`behavior`，v1.2 增量）
+
+| 字段 | 枚举 / 范围 | 默认值 | 含义与渲染器约定 |
+|---|---|---|---|
+| `behavior.handoverPose` | `duel` \| `howl` | `"duel"` | `duel`：默认双宠顶额头对峙（内置三猫包显式声明为 `"duel"`，缺省旧包亦回退为 `"duel"`）。`howl`：单宠仰天长啸（如西高地白梗），不出现对面第二只宠物，旧宠按既有离场逻辑淡出。 |
+| `behavior.howl.headTilt` | `[0.6, 1.2]` | `0.9` | 头部绕颈部枢轴相对坐姿上仰幅度（映射至 `+0°～+55°`）；胡须与眉毛跟随头部位移，不得穿模。 |
+| `behavior.howl.mouthOpen` | `[0.0, 1.0]` | `0.85` | 下颌绕颌角枢轴张开幅度（映射至 `0°～28°`）。 |
+| `behavior.howl.chestLift` | `[0.0, 1.0]` | `0.7` | 胸腔上提幅度（禁用猫科弓背与炸毛）。 |
+| `behavior.howl.tailLift` | `[0.0, 1.0]` | `0.6` | 尾巴上扬幅度（根部贴合臀部锚点不脱节）。 |
+
+> 完整渲染器实现规范（姿态几何与防穿模、三段时序、相位 18% 音频对齐、`reducedMotion`/`duelVoice=false` 处理与立即收势打断规则）见 [`docs/character-howl.md`](./character-howl.md)。
+
 ---
 
 ## 5. 比例参数与钳制策略
 
 1. **基准定义**：所有比例参数以内置标准猫科几何为 `1.0` 基准，渲染器在坐姿、伪 3D 头部投影、14 段行走/对峙关键帧与点击穿透 `hit-regions` 中同步应用同一套缩放因子，防止穿帮或命中区错位。
 2. **两层保护机制（硬校验 + 防御性钳制）**：
-   - **生产与 Schema 校验层（硬约束）**：[`docs/character.schema.json`](./character.schema.json) 对全部 13 个比例参数及 `features.bristle`、`pattern.density`、`pattern.stripeWidth` 均声明了精确 `minimum` / `maximum`。外部 agent 产出的角色包**必须**落在表中合法区间内。
+   - **生产与 Schema 校验层（硬约束）**：[`docs/character.schema.json`](./character.schema.json) 对全部 13 个比例参数及 `features.bristle`、`pattern.density`、`pattern.stripeWidth`、`behavior.howl.*`（`headTilt ∈ [0.6, 1.2]`、`mouthOpen`/`chestLift`/`tailLift ∈ [0.0, 1.0]`）均声明了精确 `minimum` / `maximum`。外部 agent 产出的角色包**必须**落在表中合法区间内。
    - **运行时渲染防御层（钳制兜底）**：应用在构建几何与读取手工微调文件时，对任何有限浮点数执行 `clamp(value, min, max)`，并向 `diag.log` 写入一条 `WARN_PROPORTION_CLAMPED` 诊断记录（含字段名、原值与钳制后值），绝不因极端数值导致 Bezier 飞出画布或 `hit-regions` 出现 `NaN`。
    - **不可钳制情形（直接拒绝）**：参数值为非数字类型（字符串、布尔、`null` 等）或非有限数（`NaN`/`Infinity`）时，直接拒绝加载该角色包（见第 8 节错误码 `ERR_PROPORTION_INVALID`）。
 
@@ -247,6 +294,8 @@ characters/
 | **离场与落座段（固定）** | `turn`（580）+ `exit`（1920）+ `watch`（230）+ `walk`（1100）+ `sit`（950）+ `work`（380） | **保持固定 `5160 ms`**（整体后移 $\Delta$） | `(2420 + D_duel) .. (7580 + D_duel)` |
 | **交接总时长** | 全 9 阶段 | `7580 ms + D_duel`（范围 `10,580 .. 12,580 ms`） | 默认 3s 时精确等于 `10,580 ms` |
 
+> **v1.2 `howl` 行为特化**：当新切换角色声明 `behavior.handoverPose = "howl"` 时，长啸动作同样复用上述对峙相位窗口，时长 $D_{\text{howl}} = \text{clamp}(D_{\text{raw}}, 3.0\text{ s}, 5.0\text{ s})$，内部划分为 **蓄势（0–18%）→ 仰头长啸（18–82%）→ 收势（82–100%）** 三段；音频在相位 **18%** 处（即 `howlStartMs + 0.18 * D_howl`）而非相位 0% 触发播放，以保证「先抬头、再出声」；期间不出现对面第二只宠物，且打断时立即转入收势（82%→100%）不排队。详见 [`docs/character-howl.md`](./character-howl.md)。
+
 ---
 
 ## 8. 校验规则与人类可读错误信息清单
@@ -267,7 +316,7 @@ characters/
 | `ERR_INVALID_NAME` | 缺少 `name`、空白或超过 32 字符 | 角色名称不能为空，且长度不得超过 32 个字符。 |
 | `ERR_INVALID_FAMILY` | 缺少 `family` 或不在 5 个内置家族枚举内 | 不支持的角色家族骨架（{family}），仅支持 feline、canine、leporid、avian 或 generic。 |
 | `ERR_MISSING_SECTION` | 缺少 `proportions`、`features`、`palette` 或 `pattern` 对象 | 角色配置缺少必需的「{section}」配置区块，请补充完整后重试。 |
-| `ERR_INVALID_FEATURE_ENUM` | `features` 内必填模块缺失或枚举值非法（含 `whiskers` 非 `0..3` 整数） | 角色特征模块「{field}」的取值（{value}）不受支持，请改用契约允许的枚举值。 |
+| `ERR_INVALID_FEATURE_ENUM` | `features` 内必填模块缺失或枚举值非法（含 `whiskers` 非 `none\|short\|long\|drooping` 且非 v1.0 兼容 `0..3` 整数，或 `eyebrows` 非 `none\|subtle\|bushy\|arched`） | 角色特征模块「{field}」的取值（{value}）不受支持，请改用契约允许的枚举值。 |
 | `ERR_PROPORTION_INVALID` | 比例参数（或 `bristle`）为非数字或 `NaN`/`Infinity` | 比例参数「{field}」必须是有效的有限数字，无法加载该角色包。 |
 | `ERR_PROPORTION_OUT_OF_RANGE` | 严格校验模式下比例参数超出 `[min, max]` | 比例参数「{field}」（{value}）超出允许范围 [{min}, {max}]。 |
 | `WARN_PROPORTION_CLAMPED` | 运行时软加载时比例参数超出 `[min, max]`（非阻断告警） | 比例参数「{field}」（{value}）超出建议范围，已自动钳制为 {clamped}。 |
@@ -280,13 +329,14 @@ characters/
 | `ERR_AUDIO_TOO_LARGE` | `audio.wav` 文件体积 > `15 MB` | 自定义交接音频文件过大（上限 15 MB），请裁剪或降低码率后重试。 |
 | `ERR_AUDIO_INVALID_DURATION` | 音频原始时长 `< 0.1s` 或 `> 60.0s` | 自定义交接音频时长需在 0.1 秒至 60 秒之间，当前音频无法使用。 |
 | `ERR_AUDIO_DECODE_OR_SILENT` | WAV 解码失败、声道/采样率异常或峰值 < `-60 dBFS` | 无法读取该 WAV 音频或音频全程为静音，请检查文件是否损坏。 |
+| `ERR_INVALID_BEHAVIOR` | `behavior.handoverPose` 不在 `duel\|howl` 枚举内，或 `behavior.howl.*` 为非有限数字/严格模式下越界 | 角色行为配置「{field}」取值无效，请检查 handoverPose 枚举与 howl 数值范围。 |
 
 ---
 
 ## 9. 版本演进策略
 
-1. **`schemaVersion` 语义**：正整数主版本号，标识破坏性契约变更。本冻结规格为 `schemaVersion = 1`。
-2. **向后兼容扩展（未知字段忽略）**：未来在 v1.x 周期内新增可选字段时，不提升 `schemaVersion`。所有 v1 解析器（Rust `serde` / TypeScript）**必须忽略**顶层及任意子对象中的未知字段（对应 JSON Schema 的 `"additionalProperties": true`），确保新字段不会破坏旧版应用。
+1. **`schemaVersion` 语义**：正整数主版本号，标识破坏性契约变更。本冻结规格为 `schemaVersion = 1`；v1.1 / v1.2 增量均不提升 `schemaVersion`。
+2. **向后兼容扩展（未知字段忽略）**：未来在 v1.x 周期内新增可选字段（例如 v1.1 新增 `features.eyebrows` 及 `features.whiskers` 形态枚举；v1.2 新增 `behavior.handoverPose` / `behavior.howl`）时，不提升 `schemaVersion`，既有字段语义不变。所有 v1 解析器（Rust `serde` / TypeScript）**必须忽略**顶层及任意子对象中的未知字段（对应 JSON Schema 的 `"additionalProperties": true`），确保新字段不会破坏旧版应用，旧包也无需修改即可继续通过校验。
 3. **不兼容拒绝策略**：
    - 若 `schemaVersion` 缺失、非整数或 `< 1`：判定为非法配置，直接拒绝（`ERR_INVALID_SCHEMA_VERSION` / `ERR_UNSUPPORTED_SCHEMA_VERSION`）。
    - 若 `schemaVersion > 1`（例如未来的 v2 破坏性格式）：v1 应用**必须拒绝加载该角色包**，记录错误并提示用户升级应用；不得强行猜测字段，也不得影响其他合法角色或内置角色的正常使用。
@@ -376,6 +426,9 @@ characters/
     "file": null,
     "trimStartSec": 0.0,
     "label": "内置默认对峙音"
+  },
+  "behavior": {
+    "handoverPose": "duel"
   }
 }
 ```

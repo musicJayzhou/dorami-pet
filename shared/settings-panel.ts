@@ -3,13 +3,16 @@ import {
   getSettingsState,
   isTauriRuntime,
   isWindowsPlatform,
+  listCharacters,
   listRunningApps,
+  onCharactersUpdated,
   onPetSettings,
   onSettingsPanelStatus,
   openPrivacySettings,
   petHidden,
   pickFullscreenApp,
   quitApp,
+  reloadCharacters,
   requestPermission,
   resetPosition,
   setAutostartState,
@@ -22,6 +25,8 @@ import {
   DEFAULT_PERMISSIONS,
   DEFAULT_SETTINGS,
   type AutostartState,
+  type CharacterCatalog,
+  type CharacterEntry,
   type FullscreenTarget,
   type InputStatusSnapshot,
   type PermissionState,
@@ -77,6 +82,40 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function formatCharacterSource(entry: CharacterEntry): string {
+  if (entry.builtin || entry.source === "builtin") return "内置";
+  if (entry.source === "agent") return "自定义 · Agent";
+  if (entry.source === "manual") return "自定义 · 手动";
+  return "自定义";
+}
+
+function formatCharacterFamily(family: string | null | undefined): string {
+  switch (family) {
+    case "feline":
+      return "猫科";
+    case "canine":
+      return "犬科";
+    case "leporid":
+      return "兔形";
+    case "avian":
+      return "鸟";
+    case "generic":
+      return "通用";
+    default:
+      return "";
+  }
+}
+
+function resolveSelectedCharacterId(breed: string, catalog: CharacterCatalog): string {
+  const raw = (breed || "").trim();
+  for (const entry of catalog.characters) {
+    if (!entry.available) continue;
+    if (entry.id === raw) return entry.id;
+    if (entry.spec?.aliases?.includes(raw)) return entry.id;
+  }
+  return catalog.defaultId || "huangzongzi";
 }
 
 function parseQueryParams(): {
@@ -228,6 +267,12 @@ export async function mountSettingsPanel(
 
   let currentPage: SettingsPageId = query.page ?? options.initialPage ?? "general";
   let settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
+  let characterCatalog: CharacterCatalog = {
+    characters: [],
+    defaultId: "huangzongzi",
+    userDir: "",
+  };
+  let reloadingCharacters = false;
   let isPetHidden = false;
   let autostart: AutostartState = { enabled: false, requiresApproval: false };
   let autostartPending = false;
@@ -302,17 +347,26 @@ export async function mountSettingsPanel(
 
               <h3>外观与动效</h3>
               <div class="pref-group">
-                <div class="pref-row">
-                  <div class="pref-text">
-                    <label class="pref-label" for="breed">猫咪品种</label>
+                <div class="pref-row pref-row-stack character-row">
+                  <div class="character-header">
+                    <div class="pref-text">
+                      <span class="pref-label">角色</span>
+                      <p>支持内置角色与自定义角色包，点击即可切换。</p>
+                    </div>
+                    <button
+                      id="reload-characters"
+                      type="button"
+                      class="secondary-button"
+                    >重新扫描</button>
                   </div>
-                  <select id="breed" class="breed-select">
-                    <option value="black">黑猫</option>
-                    <option value="siamese">暹罗猫</option>
-                    <option value="tangerine">橘猫</option>
-                  </select>
+                  <div
+                    id="character-list"
+                    class="character-list"
+                    role="radiogroup"
+                    aria-label="角色列表"
+                  ></div>
                 </div>
-                ${renderSwitchRow("handoverAnimation", "交换动画", "切换品种时播放两只猫相遇、对峙和交接的动作。")}
+                ${renderSwitchRow("handoverAnimation", "交换动画", "切换角色时播放两只桌宠相遇、对峙和交接的动作。")}
                 ${renderSwitchRow("duelVoice", "对峙配音", "交换动画中，两只猫对峙时播放猫叫声。")}
                 <div class="pref-row">
                   <div class="pref-text">
@@ -505,7 +559,8 @@ export async function mountSettingsPanel(
   const toastEl = root.querySelector<HTMLElement>("#panel-toast")!;
   const sidebarVersionEl = root.querySelector<HTMLElement>("#sidebar-version")!;
   const aboutVersionEl = root.querySelector<HTMLElement>("#about-version")!;
-  const breedSelect = root.querySelector<HTMLSelectElement>("#breed")!;
+  const characterListEl = root.querySelector<HTMLElement>("#character-list")!;
+  const reloadCharactersBtn = root.querySelector<HTMLButtonElement>("#reload-characters")!;
   const scaleInput = root.querySelector<HTMLInputElement>("#scale")!;
   const scaleOutput = root.querySelector<HTMLOutputElement>("#scale-value")!;
   const bubbleScaleInput = root.querySelector<HTMLInputElement>("#bubble-scale")!;
@@ -728,8 +783,79 @@ export async function mountSettingsPanel(
     }
   };
 
+  const renderCharacterList = () => {
+    const entries = characterCatalog.characters;
+    if (!entries.length) {
+      characterListEl.innerHTML = `<p class="fullscreen-empty">正在加载角色列表…</p>`;
+      return;
+    }
+
+    const activeId = resolveSelectedCharacterId(settings.breed, characterCatalog);
+
+    characterListEl.innerHTML = entries
+      .map((entry) => {
+        const sourceLabel = formatCharacterSource(entry);
+        const familyLabel = formatCharacterFamily(entry.family);
+        if (!entry.available) {
+          const reason = entry.errorMessage || "角色包格式有误，无法加载。";
+          const codeTitle = entry.errorCode ? `${entry.errorCode}: ${reason}` : reason;
+          return `
+            <div
+              class="character-item is-invalid"
+              aria-disabled="true"
+              data-character-id="${escapeHtml(entry.id)}"
+              title="${escapeHtml(codeTitle)}"
+            >
+              <div class="character-item-main">
+                <span class="character-swatch is-invalid" aria-hidden="true">!</span>
+                <div class="character-item-info">
+                  <div class="character-item-head">
+                    <span class="character-item-name">${escapeHtml(entry.name)}</span>
+                    <span class="character-badge">${escapeHtml(sourceLabel)}</span>
+                    <span class="character-badge is-error">不可用</span>
+                  </div>
+                  <p class="character-item-error">${escapeHtml(reason)}</p>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const selected = entry.id === activeId;
+        const bodyColor = entry.spec?.palette.body || "#d79754";
+        const outlineColor = entry.spec?.palette.outline || "#8c603d";
+        return `
+          <button
+            type="button"
+            class="character-item${selected ? " is-selected" : ""}"
+            role="radio"
+            aria-checked="${selected ? "true" : "false"}"
+            data-character-id="${escapeHtml(entry.id)}"
+          >
+            <div class="character-item-main">
+              <span
+                class="character-swatch"
+                style="background:${escapeHtml(bodyColor)};border-color:${escapeHtml(outlineColor)}"
+                aria-hidden="true"
+              ></span>
+              <div class="character-item-info">
+                <div class="character-item-head">
+                  <span class="character-item-name">${escapeHtml(entry.name)}</span>
+                  <span class="character-badge">${escapeHtml(sourceLabel)}</span>
+                  ${familyLabel ? `<span class="character-badge is-family">${escapeHtml(familyLabel)}</span>` : ""}
+                </div>
+                ${entry.description ? `<p class="character-item-desc">${escapeHtml(entry.description)}</p>` : ""}
+              </div>
+            </div>
+            <span class="character-item-state">${selected ? "使用中" : ""}</span>
+          </button>
+        `;
+      })
+      .join("");
+  };
+
   const renderSettings = () => {
-    breedSelect.value = settings.breed;
+    renderCharacterList();
     const scalePercent = Math.max(40, Math.min(140, Math.round(settings.scale * 100)));
     scaleInput.value = String(scalePercent);
     updateRangeVisual(scaleInput, scaleOutput);
@@ -809,9 +935,41 @@ export async function mountSettingsPanel(
     });
   });
 
-  // Breed selector
-  breedSelect.addEventListener("change", () => {
-    void commitPatch({ breed: breedSelect.value });
+  // Character list selection (apply immediately on click)
+  characterListEl.addEventListener("click", (event) => {
+    const btn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      "button.character-item[data-character-id]",
+    );
+    if (!btn) return;
+    const id = btn.dataset.characterId;
+    if (!id) return;
+    void commitPatch({ breed: id });
+  });
+
+  // Reload characters button
+  reloadCharactersBtn.addEventListener("click", async () => {
+    if (reloadingCharacters) return;
+    reloadingCharacters = true;
+    reloadCharactersBtn.disabled = true;
+    reloadCharactersBtn.textContent = "扫描中…";
+    try {
+      const updated = await reloadCharacters();
+      characterCatalog = updated;
+      renderCharacterList();
+      const avail = updated.characters.filter((c) => c.available).length;
+      const invalid = updated.characters.length - avail;
+      if (invalid > 0) {
+        showToast(`已重新扫描：${avail} 个可用，${invalid} 个不可用`);
+      } else {
+        showToast(`已重新扫描：共 ${avail} 个可用角色`);
+      }
+    } catch (err) {
+      reportError(err);
+    } finally {
+      reloadingCharacters = false;
+      reloadCharactersBtn.disabled = false;
+      reloadCharactersBtn.textContent = "重新扫描";
+    }
   });
 
   // Scale slider (120ms debounced on input, immediate on change)
@@ -1100,9 +1258,10 @@ export async function mountSettingsPanel(
   renderVisibleSwitch();
   renderAutostart();
 
-  // Fetch initial state from backend (or preview fallback)
+  // Fetch initial state & character catalog from backend (or preview fallback)
   try {
-    const initial = await getSettingsState();
+    const [initial, catalog] = await Promise.all([getSettingsState(), listCharacters()]);
+    characterCatalog = catalog;
     settings = normalizeSettings(initial.settings);
     displayVersion = resolveDisplayVersion(initial.version);
     sidebarVersionEl.textContent = displayVersion;
@@ -1135,6 +1294,12 @@ export async function mountSettingsPanel(
   }
 
   // Subscribe to backend events
+  const unlistenCharacters = await onCharactersUpdated((catalog) => {
+    if (disposed) return;
+    characterCatalog = catalog;
+    renderCharacterList();
+  });
+
   const unlistenSettings = await onPetSettings((nextSettings) => {
     if (disposed) return;
     settings = normalizeSettings(nextSettings);
@@ -1169,6 +1334,7 @@ export async function mountSettingsPanel(
       if (bubbleScaleTimer !== null) window.clearTimeout(bubbleScaleTimer);
       if (toastTimer !== null) window.clearTimeout(toastTimer);
       soundPlayer.dispose();
+      unlistenCharacters();
       unlistenSettings();
       unlistenPanelStatus();
     },

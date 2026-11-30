@@ -153,13 +153,26 @@ class SoundChannel {
   }
 }
 
-// Duel voice exclusive channel synced to handover duelStart
+export interface DuelCueLog {
+  cueMs: number;
+  triggeredAtPerfMs: number;
+  maxDurationSec: number;
+  muted: boolean;
+}
+
+// Duel / Howl voice exclusive channel synced to handover audioCueMs
 class DuelVoiceChannel {
   private ctx: AudioContext | null = null;
   private bufferPromise: Promise<AudioBuffer> | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
+  private activeGain: GainNode | null = null;
   private activeCueMs: number | null = null;
   private revision = 0;
+  private lastLog: DuelCueLog | null = null;
+
+  get lastCueLog(): DuelCueLog | null {
+    return this.lastLog;
+  }
 
   private ensureContext(): AudioContext | null {
     if (!this.ctx) {
@@ -184,7 +197,7 @@ class DuelVoiceChannel {
     return this.bufferPromise;
   }
 
-  sync(cueMs: number | null, nowPerfMs: number): void {
+  sync(cueMs: number | null, nowPerfMs: number, maxDurationSec = 3.0): void {
     if (cueMs === null) {
       if (this.activeCueMs !== null || this.activeSource !== null) {
         this.stop();
@@ -195,6 +208,14 @@ class DuelVoiceChannel {
     if (this.activeCueMs === cueMs) return;
     this.stop();
     this.activeCueMs = cueMs;
+
+    const clampedMaxDur = clamp(maxDurationSec, 0.2, 5.0);
+    this.lastLog = {
+      cueMs,
+      triggeredAtPerfMs: nowPerfMs,
+      maxDurationSec: clampedMaxDur,
+      muted: false,
+    };
 
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -209,34 +230,41 @@ class DuelVoiceChannel {
       if (this.revision !== rev) return;
       const deltaSec = (cueMs - performance.now()) / 1000;
       const offset = Math.max(0, -deltaSec);
-      const maxDur = Math.min(3.0, buffer.duration);
+      const maxDur = Math.min(clampedMaxDur, buffer.duration);
       const dur = maxDur - offset;
       if (dur <= 0.01) return;
 
       try {
         const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
         source.buffer = buffer;
-        source.connect(ctx.destination);
+        source.connect(gain);
+        gain.connect(ctx.destination);
         this.activeSource = source;
+        this.activeGain = gain;
         source.onended = () => {
           if (this.activeSource === source) {
             this.activeSource = null;
+            this.activeGain = null;
           }
           try {
             source.disconnect();
+            gain.disconnect();
           } catch {
             // ignore
           }
         };
         const when = ctx.currentTime + Math.max(0, deltaSec);
+        // Apply 50ms fade-out at end to avoid click/pop when howl recovers
+        const fadeSec = Math.min(0.05, dur * 0.25);
+        gain.gain.setValueAtTime(1.0, when);
+        gain.gain.setValueAtTime(1.0, Math.max(when, when + dur - fadeSec));
+        gain.gain.linearRampToValueAtTime(0.0, when + dur);
         source.start(when, offset, dur);
       } catch {
         // ignore
       }
     });
-
-    // Reference nowPerfMs to keep exact signature parity
-    void nowPerfMs;
   }
 
   stop(): void {
@@ -250,6 +278,14 @@ class DuelVoiceChannel {
         // ignore
       }
       this.activeSource = null;
+    }
+    if (this.activeGain) {
+      try {
+        this.activeGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.activeGain = null;
     }
   }
 }
@@ -351,9 +387,17 @@ export class PetAudioEngine {
     }
   }
 
-  syncDuel(duelStartMs: number | null, nowPerfMs: number): void {
-    const cue = this.settings.duelVoice ? duelStartMs : null;
-    this.duelChannel.sync(cue, nowPerfMs);
+  syncDuel(
+    audioCueMs: number | null,
+    nowPerfMs: number,
+    maxDurationSec = 3.0,
+  ): void {
+    const cue = this.settings.duelVoice ? audioCueMs : null;
+    this.duelChannel.sync(cue, nowPerfMs, maxDurationSec);
+  }
+
+  get lastDuelCueLog(): DuelCueLog | null {
+    return this.duelChannel.lastCueLog;
   }
 
   // Exposed for settings preview

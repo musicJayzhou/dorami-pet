@@ -1,3 +1,4 @@
+pub mod characters;
 pub mod config;
 pub mod diag;
 pub mod fullscreen;
@@ -5,6 +6,7 @@ pub mod input;
 pub mod ipc;
 pub mod tray;
 
+use characters::CharacterStore;
 use config::ConfigStore;
 use diag::DiagLogger;
 use input::InputHookHandle;
@@ -35,6 +37,11 @@ pub fn run() {
                 .app_config_dir()
                 .expect("failed to resolve app config directory");
             let diag = Arc::new(DiagLogger::new(config_dir.join("diag.log")));
+            let user_chars_dir = config_dir.join("characters");
+            let builtin_chars_dir =
+                CharacterStore::discover_builtin_dir(app.path().resource_dir().ok());
+            let character_store =
+                CharacterStore::new(builtin_chars_dir, user_chars_dir, Arc::clone(&diag));
             let store = ConfigStore::new(config_dir);
             let loaded = store.load_or_init();
 
@@ -85,6 +92,7 @@ pub fn run() {
             );
             let state = AppState::new(
                 store,
+                character_store,
                 diag,
                 loaded.stored,
                 loaded.imported_legacy,
@@ -147,6 +155,8 @@ pub fn run() {
             ipc::open_settings,
             ipc::quit_app,
             ipc::diag_note,
+            ipc::list_characters,
+            ipc::reload_characters,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Dorami Pet");

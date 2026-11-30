@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import builtinBlackJson from "../characters/black/character.json";
+import builtinHuangzongziJson from "../characters/huangzongzi/character.json";
+import builtinSiameseJson from "../characters/siamese/character.json";
 import {
   APP_DISPLAY_VERSION,
   DEFAULT_PERMISSIONS,
@@ -7,6 +10,9 @@ import {
   EVENT_NAMES,
   type AppStateSnapshot,
   type AutostartState,
+  type CharacterCatalog,
+  type CharacterEntry,
+  type CharacterSpec,
   type FullscreenTarget,
   type HitRegion,
   type InputStatusSnapshot,
@@ -34,13 +40,48 @@ const PREVIEW_BREED_KEY = "dorami-pet.preview.breed";
 
 let previewSettings: Settings = loadPreviewSettings();
 const previewSettingsListeners = new Set<(settings: Settings) => void>();
+const previewCharactersListeners = new Set<(catalog: CharacterCatalog) => void>();
+
+function makeBuiltinEntry(spec: CharacterSpec): CharacterEntry {
+  return {
+    id: spec.id,
+    name: spec.name,
+    family: spec.family,
+    description: spec.description ?? "",
+    source: "builtin",
+    builtin: true,
+    available: true,
+    errorCode: null,
+    errorMessage: null,
+    spec,
+    dirName: spec.id,
+    hasCustomAudio: Boolean(spec.audio?.file),
+  };
+}
+
+let previewCatalog: CharacterCatalog = {
+  characters: [
+    makeBuiltinEntry(builtinHuangzongziJson as unknown as CharacterSpec),
+    makeBuiltinEntry(builtinBlackJson as unknown as CharacterSpec),
+    makeBuiltinEntry(builtinSiameseJson as unknown as CharacterSpec),
+  ],
+  defaultId: "huangzongzi",
+  userDir: "%APPDATA%\\dev.zhenp.dorami\\characters",
+};
+
+export function setPreviewCharacterCatalog(catalog: CharacterCatalog): void {
+  previewCatalog = catalog;
+  for (const cb of previewCharactersListeners) {
+    cb(previewCatalog);
+  }
+}
 
 function loadPreviewSettings(): Settings {
   const base: Settings = { ...DEFAULT_SETTINGS, fullscreenTargets: [] };
   try {
     const savedBreed = window.localStorage.getItem(PREVIEW_BREED_KEY);
-    if (savedBreed === "black" || savedBreed === "siamese" || savedBreed === "tangerine") {
-      base.breed = savedBreed;
+    if (savedBreed && savedBreed.trim()) {
+      base.breed = savedBreed.trim();
     }
   } catch {
     // ignore storage errors in restricted contexts
@@ -287,6 +328,42 @@ export async function quitApp(): Promise<void> {
 export async function diagNote(message: string): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("diag_note", { message }).catch(() => {});
+}
+
+export async function listCharacters(): Promise<CharacterCatalog> {
+  if (!isTauriRuntime()) {
+    return {
+      ...previewCatalog,
+      characters: previewCatalog.characters.map((c) => ({ ...c })),
+    };
+  }
+  return invoke<CharacterCatalog>("list_characters");
+}
+
+export async function reloadCharacters(): Promise<CharacterCatalog> {
+  if (!isTauriRuntime()) {
+    const snap: CharacterCatalog = {
+      ...previewCatalog,
+      characters: previewCatalog.characters.map((c) => ({ ...c })),
+    };
+    for (const cb of previewCharactersListeners) {
+      cb(snap);
+    }
+    return snap;
+  }
+  return invoke<CharacterCatalog>("reload_characters");
+}
+
+export async function onCharactersUpdated(
+  handler: (catalog: CharacterCatalog) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    previewCharactersListeners.add(handler);
+    return () => {
+      previewCharactersListeners.delete(handler);
+    };
+  }
+  return listen<CharacterCatalog>(EVENT_NAMES.CHARACTERS_UPDATED, (e) => handler(e.payload));
 }
 
 export async function onPetInput(handler: (event: PetInputPayload) => void): Promise<UnlistenFn> {

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dorami-pet.local/schemas/character-v1.schema.json",
   "title": "CharacterSpec v1",
-  "description": "Dorami Pet 参数化角色包契约 v1（CharacterSpec）。应用仅消费该数据，不做图像识别；不支持自定义新建骨架，仅在内置家族骨架、比例参数与可插拔特征模块库中组合。",
+  "description": "Dorami Pet 参数化角色包契约 v1（CharacterSpec；v1.1 2026-12-01 增量：新增 whiskers/eyebrows；v1.2 增量：新增 behavior.handoverPose / behavior.howl，向后兼容 v1.0/v1.1 旧包）。应用仅消费该数据，不做图像识别；不支持自定义新建骨架，仅在内置家族骨架、比例参数与可插拔特征模块库中组合。",
   "type": "object",
   "additionalProperties": true,
   "required": [
@@ -81,6 +81,9 @@
     },
     "audio": {
       "$ref": "#/$defs/audio"
+    },
+    "behavior": {
+      "$ref": "#/$defs/behavior"
     }
   },
   "$defs": {
@@ -259,11 +262,25 @@
           "description": "瞳孔形态：slit（竖瞳，猫科常用）、round（圆瞳，犬/兔/通用常用）、none（无独立瞳孔，配豆豆眼）。"
         },
         "whiskers": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 3,
-          "default": 3,
-          "description": "单侧胡须根数（0~3；犬/鸟/部分通用角色可设为 0）。"
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": ["none", "short", "long", "drooping"]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          ],
+          "default": "none",
+          "description": "口鼻两侧的须状毛，按长度与下垂程度分级（none | short | long | drooping，默认 none；向后兼容 v1.0 整数 0~3 表示单侧根数，旧包不受影响）。"
+        },
+        "eyebrows": {
+          "type": "string",
+          "enum": ["none", "subtle", "bushy", "arched"],
+          "default": "none",
+          "description": "眼睛上方的眉状毛簇，bushy 用于梗犬类（none | subtle | bushy | arched，默认 none）。"
         },
         "wings": {
           "type": "string",
@@ -521,6 +538,64 @@
           "maxLength": 64,
           "default": "",
           "description": "展示用音效备注名称（最多 64 字符）。"
+        }
+      }
+    },
+    "howlBehavior": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "仰天长啸（handoverPose = \"howl\"）动作姿态参数；缺省或省略任一子字段时均取各自默认值。Schema 层校验合法区间，运行时加载器对有限浮点数做防御性钳制。",
+      "properties": {
+        "headTilt": {
+          "type": "number",
+          "minimum": 0.6,
+          "maximum": 1.2,
+          "default": 0.9,
+          "description": "仰头程度倍率（钳制范围 [0.6, 1.2]，默认 0.9）：控制头部绕颈部枢轴相对坐姿上仰的角度（映射到 +0°~+55°）。"
+        },
+        "mouthOpen": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.85,
+          "description": "下颌张开幅度（钳制范围 [0.0, 1.0]，默认 0.85）：线性映射到 0°~28° 下颌开合角。"
+        },
+        "chestLift": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.7,
+          "description": "胸腔上提幅度（钳制范围 [0.0, 1.0]，默认 0.7）：长啸时胸廓上挺与微扩幅度。"
+        },
+        "tailLift": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.6,
+          "description": "尾巴上扬幅度（钳制范围 [0.0, 1.0]，默认 0.6）：长啸时尾部上扬幅度。"
+        }
+      }
+    },
+    "behavior": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "角色级可选行为配置（v1.2 增量）。缺省时保持现有默认行为（handoverPose = \"duel\"）。",
+      "properties": {
+        "handoverPose": {
+          "type": "string",
+          "enum": ["duel", "howl"],
+          "default": "duel",
+          "description": "换猫（交接）对峙相位姿态：duel（默认，双宠顶额头对峙）、howl（单宠仰天长啸，不出现对面第二只宠物）。"
+        },
+        "howl": {
+          "$ref": "#/$defs/howlBehavior",
+          "default": {
+            "headTilt": 0.9,
+            "mouthOpen": 0.85,
+            "chestLift": 0.7,
+            "tailLift": 0.6
+          },
+          "description": "当 handoverPose 为 \"howl\" 时的姿态参数微调；缺省时采用全套推荐默认值；handoverPose 为 \"duel\" 时忽略。"
         }
       }
     }

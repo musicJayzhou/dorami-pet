@@ -1,3 +1,4 @@
+import type { ResolvedCharacter } from "./character";
 import {
   ANCHOR_X,
   ANCHOR_Y,
@@ -124,12 +125,22 @@ export function createHeadProjector(yaw: number, pitch: number): HeadProjector {
   };
 }
 
-// Shoulder anchor
-export function shoulderAnchor(pose: PoseState, side: Side): Point2D {
-  const m = spineWeight(211);
+// Shoulder anchor (scales with character chestWidth, bodyHeight & family topology)
+export function shoulderAnchor(
+  pose: PoseState,
+  side: Side,
+  char?: ResolvedCharacter,
+): Point2D {
+  const chestScale = char
+    ? char.proportions.chestWidth * (char.skeleton === "canine" ? 1.12 : 1.0)
+    : 1.0;
+  const bodyHeight = char ? char.proportions.bodyHeight : 1.0;
+  const baseX = 231 + (side === "left" ? -31 : 34) * chestScale;
+  const baseY = 330 - (330 - 211) * bodyHeight;
+  const m = spineWeight(baseY);
   return {
-    x: (side === "left" ? 200 : 265) + pose.trunk.x * m,
-    y: 211 + (pose.trunk.y + pose.breath) * m,
+    x: baseX + pose.trunk.x * m,
+    y: baseY + (pose.trunk.y + pose.breath) * m,
   };
 }
 
@@ -145,13 +156,17 @@ export function pawHoverTarget(pose: PoseState, side: Side): Point2D {
 }
 
 // Elbow control point
-export function elbowControl(pose: PoseState, side: Side): {
+export function elbowControl(
+  pose: PoseState,
+  side: Side,
+  char?: ResolvedCharacter,
+): {
   start: Point2D;
   ctrl: Point2D;
   paw: Point2D;
   grip: number;
 } {
-  const start = shoulderAnchor(pose, side);
+  const start = shoulderAnchor(pose, side, char);
   const paw: Point2D = side === "left" ? pose.left : pose.right;
   const restY = PAW_REST[side].y;
   const o = pose.keyboardReady * clamp((restY - paw.y) / 48, 0, 1);

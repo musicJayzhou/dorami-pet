@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "id": "westie",
+  "name": "西高地",
+  "family": "canine",
+  "description": "纯白粗硬中长毛西高地白梗，直立尖耳内侧粉灰、短圆钝吻部配黑鼻头与长白胡须、深棕圆眼、短直蓬松胡萝卜尾，短腿紧凑且头身比偏大。",
+  "aliases": [],
+  "builtin": false,
+  "source": "agent",
+  "proportions": {
+    "headToBodyRatio": 1.1,
+    "headWidth": 1.08,
+    "headHeight": 1.0,
+    "bodyLength": 0.85,
+    "chestWidth": 1.18,
+    "bodyHeight": 0.94,
+    "legLength": 0.92,
+    "pawScale": 1.06,
+    "earLength": 1.06,
+    "earWidth": 1.06,
+    "tailLength": 0.24,
+    "tailThickness": 1.15,
+    "eyeScale": 1.0
+  },
+  "features": {
+    "ears": "pointed",
+    "muzzle": "short-snout",
+    "tail": "fluffy",
+    "coatLength": "long",
+    "eyes": "round",
+    "pupil": "round",
+    "whiskers": "long",
+    "eyebrows": "bushy",
+    "wings": "none",
+    "showNose": true,
+    "showInnerEar": true,
+    "eyeHighlight": true,
+    "bristle": 0.9
+  },
+  "palette": {
+    "body": "#f2f0ec",
+    "belly": "#ffffff",
+    "pattern": "#f2f0ec",
+    "eye": "#2e2119",
+    "innerEar": "#c9a9a6",
+    "nose": "#141210",
+    "secondaryBody": null,
+    "flankPattern": null,
+    "limbPattern": null,
+    "tailTip": null,
+    "outline": "#a8a298",
+    "pupil": "#151518",
+    "whisker": "#ffffff",
+    "outerWhisker": "#d8d4cc",
+    "puffCheek": "#ffffff",
+    "pawTipOutline": null,
+    "armGlow": "#cfc9bf"
+  },
+  "pattern": {
+    "type": "solid",
+    "density": 0.0,
+    "stripeWidth": 0.5,
+    "regions": [],
+    "patches": []
+  },
+  "audio": {
+    "file": null,
+    "trimStartSec": 0.0,
+    "label": ""
+  },
+  "behavior": {
+    "handoverPose": "howl",
+    "howl": {
+      "headTilt": 0.9,
+      "mouthOpen": 0.85,
+      "chestLift": 0.7,
+      "tailLift": 0.6
+    }
+  }
+}

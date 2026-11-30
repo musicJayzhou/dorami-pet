@@ -1,4 +1,5 @@
-import type { Settings } from "../../shared/types";
+import type { CharacterSpec, Settings } from "../../shared/types";
+import { characterRegistry } from "./character";
 import { clamp, normalizeBreed } from "./constants";
 import type { BreedKey, DemoMetrics, NormalizedInputFrame } from "./types";
 
@@ -9,6 +10,7 @@ export interface DemoCallbacks {
   triggerHandover: (from: BreedKey, to: BreedKey, elapsedMs?: number) => void;
   forceSleep: () => void;
   getMetrics: () => DemoMetrics;
+  getHandoverDebug?: () => unknown;
 }
 
 export interface DemoQueryConfig {
@@ -89,10 +91,12 @@ export interface PetDemoApi {
   moveCursor: (x: number, y: number) => void;
   wheel: (direction: "WheelUp" | "WheelDown") => void;
   switchBreed: (breed: BreedKey) => void;
+  registerCharacter: (spec: CharacterSpec, activate?: boolean, audioDurationSec?: number | null) => void;
   triggerHandover: (from: BreedKey, to: BreedKey, elapsedMs?: number) => void;
   setSettings: (patch: Partial<Settings>) => void;
   forceSleep: () => void;
   getMetrics: () => DemoMetrics;
+  getHandoverDebug: () => unknown;
 }
 
 declare global {
@@ -147,7 +151,7 @@ export class DemoDriver {
       const target = this.config.breed ?? normalizeBreed(this.cb.getSettings().breed);
       const from: BreedKey =
         this.config.handoverFrom ??
-        (target === "tangerine" ? "black" : "tangerine");
+        (target === "huangzongzi" ? "black" : "huangzongzi");
       this.cb.triggerHandover(from, target, this.config.handoverAtMs ?? 3200);
     } else if (this.config.script === "sleep") {
       this.cb.forceSleep();
@@ -327,11 +331,18 @@ export class DemoDriver {
       moveCursor: (x, y) => this.moveCursor(x, y),
       wheel: (dir) => this.wheel(dir),
       switchBreed: (breed) => this.cb.applySettings({ breed }),
+      registerCharacter: (spec, activate = true, audioDurationSec = null) => {
+        characterRegistry.registerSpec(spec, audioDurationSec);
+        if (activate) {
+          this.cb.applySettings({ breed: spec.id });
+        }
+      },
       triggerHandover: (from, to, elapsedMs) =>
         this.cb.triggerHandover(from, to, elapsedMs),
       setSettings: (patch) => this.cb.applySettings(patch),
       forceSleep: () => this.cb.forceSleep(),
       getMetrics: () => this.cb.getMetrics(),
+      getHandoverDebug: () => (this.cb.getHandoverDebug ? this.cb.getHandoverDebug() : null),
     };
   }
 }

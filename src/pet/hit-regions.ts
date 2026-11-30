@@ -1,4 +1,5 @@
-import type { HitRegion } from "../../shared/types";
+import type { CharacterEarFeature, HitRegion } from "../../shared/types";
+import type { ResolvedCharacter, SkeletonTopology } from "./character";
 import { DESK_RECT, clamp, lerp } from "./constants";
 import {
   createHeadProjector,
@@ -31,30 +32,145 @@ export interface EarGeometry {
   point: (r: number, l: number, h?: number) => [number, number];
 }
 
+export interface EarGeomOptions {
+  ears?: CharacterEarFeature;
+  earLength?: number;
+  earWidth?: number;
+  skeleton?: SkeletonTopology;
+  headWidth?: number;
+  headHeight?: number;
+}
+
 // Ear geometry helper — shared between head renderer and hit regions
 export function computeEarGeometry(
   project: (x: number, y: number, z: number) => [number, number],
   side: -1 | 1,
   earTwitch: number,
   sideBlend = 0,
+  opts: EarGeomOptions = {},
 ): EarGeometry {
+  const earType: CharacterEarFeature = opts.ears ?? "pointed";
+  const earLen = clamp(opts.earLength ?? 1.0, 0.4, 1.8);
+  const earWid = clamp(opts.earWidth ?? 1.0, 0.65, 1.4);
+  const isCanine = opts.skeleton === "canine";
+  const hw = opts.headWidth ?? 1.0;
+  const hh = opts.headHeight ?? 1.0;
+
   const point = (r: number, l: number, h = 0): [number, number] => {
     const u = Math.max(0, (-36 - l) / 23) * earTwitch;
     const d = -5 - (r - 34) * 0.5 + (l + 28) * 0.22 + h;
-    return project(side * r + 0.38 * u, l, d - side * 0.4 * u);
+    return project((side * r + 0.38 * u) * hw, l * hh, d - side * 0.4 * u);
   };
 
-  const frontTemple = project(side * 53.5, 2, -3);
-  const frontOuter = point(47.5, -14);
-  const frontOuterBase: [number, number] = [
-    frontOuter[0] + 0.56 * (frontOuter[0] - frontTemple[0]),
-    frontOuter[1] + 0.56 * (frontOuter[1] - frontTemple[1]),
-  ];
-  const frontOuterTip = point(43.5, -60.5);
-  const frontTip = point(40.5, -63.5);
-  const frontInnerTip = point(37.5, -61.5);
-  const frontInnerBase = point(21.5, -36.5);
-  const frontInner = point(16.5, -34);
+  // Scale ear height above base line y = -28 and width around ear center r = 32
+  const earPt = (rBase: number, lBase: number, h = 0): [number, number] => {
+    const r = 32 + (rBase - 32) * earWid;
+    const l = -28 + (lBase - -28) * earLen;
+    return point(r, l, h);
+  };
+
+  const frontTemple = project(side * 53.5 * hw, 2 * hh, -3);
+
+  // Choose ear shape control points based on `features.ears` + `family`
+  let frontOuter: [number, number];
+  let frontOuterBase: [number, number];
+  let frontOuterTip: [number, number];
+  let frontTip: [number, number];
+  let frontInnerTip: [number, number];
+  let frontInnerBase: [number, number];
+  let frontInner: [number, number];
+
+  if (earType === "none") {
+    frontOuter = point(47.5, -14);
+    frontInner = point(16.5, -34);
+    const mid: [number, number] = [
+      lerp(frontOuter[0], frontInner[0], 0.5),
+      lerp(frontOuter[1], frontInner[1], 0.5) - 2,
+    ];
+    frontOuterBase = lerpPt2(frontOuter, mid, 0.35);
+    frontOuterTip = lerpPt2(frontOuter, mid, 0.7);
+    frontTip = mid;
+    frontInnerTip = lerpPt2(mid, frontInner, 0.3);
+    frontInnerBase = lerpPt2(mid, frontInner, 0.65);
+  } else if (earType === "rounded") {
+    frontOuter = earPt(47, -14);
+    frontOuterBase = earPt(52, -34);
+    frontOuterTip = earPt(46, -50);
+    frontTip = earPt(35, -54);
+    frontInnerTip = earPt(24, -50);
+    frontInnerBase = earPt(19, -37);
+    frontInner = earPt(17, -34);
+  } else if (earType === "long-upright") {
+    frontOuter = earPt(46, -15);
+    frontOuterBase = earPt(50, -40);
+    frontOuterTip = earPt(47, -76);
+    frontTip = earPt(37, -82);
+    frontInnerTip = earPt(28, -75);
+    frontInnerBase = earPt(21, -44);
+    frontInner = earPt(17, -34);
+  } else if (earType === "folded") {
+    frontOuter = earPt(48, -14);
+    frontOuterBase = earPt(53, -31);
+    frontOuterTip = earPt(55, -43);
+    frontTip = earPt(48, -45);
+    frontInnerTip = earPt(33, -44);
+    frontInnerBase = earPt(22, -39);
+    frontInner = earPt(16.5, -34);
+  } else if (earType === "floppy") {
+    // Drooping soft ears hanging outward beside cheeks (canine / lop rabbit)
+    frontOuter = earPt(48, -14);
+    frontOuterBase = earPt(58, -16);
+    frontOuterTip = earPt(64, 8);
+    frontTip = earPt(57, 24);
+    frontInnerTip = earPt(47, 16);
+    frontInnerBase = earPt(41, -18);
+    frontInner = earPt(22, -33);
+  } else if (earType === "tufted") {
+    frontOuter = earPt(47.5, -14);
+    frontOuterBase = [
+      frontOuter[0] + 0.56 * (frontOuter[0] - frontTemple[0]),
+      frontOuter[1] + 0.56 * (frontOuter[1] - frontTemple[1]),
+    ];
+    frontOuterTip = earPt(44.5, -66);
+    frontTip = earPt(41, -72);
+    frontInnerTip = earPt(36.5, -65);
+    frontInnerBase = earPt(21.5, -36.5);
+    frontInner = earPt(16.5, -34);
+  } else {
+    // "pointed" — exact original feline geometry when earLen=1, earWid=1, feline;
+    // slightly broader, fuller, outward-canted triangular dog ear for canine
+    if (isCanine) {
+      frontOuter = earPt(48, -14);
+      frontOuterBase = earPt(54, -34);
+      frontOuterTip = earPt(51, -59);
+      frontTip = earPt(44, -63);
+      frontInnerTip = earPt(35, -57);
+      frontInnerBase = earPt(23, -38);
+      frontInner = earPt(17, -34);
+    } else if (earLen === 1 && earWid === 1 && hw === 1 && hh === 1) {
+      frontOuter = point(47.5, -14);
+      frontOuterBase = [
+        frontOuter[0] + 0.56 * (frontOuter[0] - frontTemple[0]),
+        frontOuter[1] + 0.56 * (frontOuter[1] - frontTemple[1]),
+      ];
+      frontOuterTip = point(43.5, -60.5);
+      frontTip = point(40.5, -63.5);
+      frontInnerTip = point(37.5, -61.5);
+      frontInnerBase = point(21.5, -36.5);
+      frontInner = point(16.5, -34);
+    } else {
+      frontOuter = earPt(47.5, -14);
+      frontOuterBase = [
+        frontOuter[0] + 0.56 * (frontOuter[0] - frontTemple[0]),
+        frontOuter[1] + 0.56 * (frontOuter[1] - frontTemple[1]),
+      ];
+      frontOuterTip = earPt(43.5, -60.5);
+      frontTip = earPt(40.5, -63.5);
+      frontInnerTip = earPt(37.5, -61.5);
+      frontInnerBase = earPt(21.5, -36.5);
+      frontInner = earPt(16.5, -34);
+    }
+  }
 
   if (sideBlend <= 0) {
     return {
@@ -77,17 +193,43 @@ export function computeEarGeometry(
   ): [number, number] => [lerp(a[0], b[0], s), lerp(a[1], b[1], s)];
 
   const isLeft = side < 0;
+  const sideScaleY = earType === "floppy" ? -0.45 : earLen;
+  const scaleSide = (x: number, y: number): [number, number] => {
+    const cy = -32;
+    const ny = cy + (y - cy) * sideScaleY * hh;
+    const nx = x * hw;
+    return [nx, ny];
+  };
+
+  if (earType === "none") {
+    return {
+      temple: mix(frontTemple, isLeft ? [-46 * hw, 9 * hh] : [44 * hw, -22 * hh]),
+      outer: mix(frontOuter, isLeft ? [-35 * hw, -7 * hh] : [30 * hw, -32 * hh]),
+      outerBase: mix(frontOuterBase, isLeft ? [-26 * hw, -18 * hh] : [18 * hw, -35 * hh]),
+      outerTip: mix(frontOuterTip, isLeft ? [-16 * hw, -26 * hh] : [8 * hw, -38 * hh]),
+      tip: mix(frontTip, isLeft ? [-12 * hw, -28 * hh] : [4 * hw, -39 * hh]),
+      innerTip: mix(frontInnerTip, isLeft ? [-8 * hw, -30 * hh] : [0, -40 * hh]),
+      innerBase: mix(frontInnerBase, isLeft ? [-4 * hw, -31 * hh] : [-4 * hw, -41 * hh]),
+      inner: mix(frontInner, isLeft ? [1 * hw, -32 * hh] : [-7 * hw, -42 * hh]),
+      point,
+    };
+  }
+
   return {
-    temple: mix(frontTemple, isLeft ? [-46, 9] : [44, -22]),
-    outer: mix(frontOuter, isLeft ? [-35, -7] : [30, -32]),
-    outerBase: mix(frontOuterBase, isLeft ? [-37, -17] : [27, -42]),
-    outerTip: mix(frontOuterTip, isLeft ? [-40, -51] : [15, -60]),
-    tip: mix(frontTip, isLeft ? [-34, -55] : [9, -62]),
-    innerTip: mix(frontInnerTip, isLeft ? [-29, -59] : [1, -66]),
-    innerBase: mix(frontInnerBase, isLeft ? [-10, -43] : [-4, -52]),
-    inner: mix(frontInner, isLeft ? [1, -32] : [-7, -42]),
+    temple: mix(frontTemple, isLeft ? [-46 * hw, 9 * hh] : [44 * hw, -22 * hh]),
+    outer: mix(frontOuter, isLeft ? [-35 * hw, -7 * hh] : [30 * hw, -32 * hh]),
+    outerBase: mix(frontOuterBase, scaleSide(isLeft ? -37 : 27, isLeft ? -17 : -42)),
+    outerTip: mix(frontOuterTip, scaleSide(isLeft ? -40 : 15, isLeft ? -51 : -60)),
+    tip: mix(frontTip, scaleSide(isLeft ? -34 : 9, isLeft ? -55 : -62)),
+    innerTip: mix(frontInnerTip, scaleSide(isLeft ? -29 : 1, isLeft ? -59 : -66)),
+    innerBase: mix(frontInnerBase, scaleSide(isLeft ? -10 : -4, isLeft ? -43 : -52)),
+    inner: mix(frontInner, isLeft ? [1 * hw, -32 * hh] : [-7 * hw, -42 * hh]),
     point,
   };
+}
+
+function lerpPt2(a: readonly [number, number], b: readonly [number, number], t: number): [number, number] {
+  return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
 }
 
 function rotatePoint(pt: readonly [number, number], angle: number): Point2D {
@@ -100,25 +242,41 @@ function rotatePoint(pt: readonly [number, number], angle: number): Point2D {
 }
 
 // Ear bounding ellipses
-function buildEarEllipses(pose: PoseState): [HitEllipse, HitEllipse] {
+function buildEarEllipses(pose: PoseState, char?: ResolvedCharacter): HitEllipse[] {
+  if (char && char.features.ears === "none") return [];
   const off = headOffset(pose);
   const roll = headRoll(pose);
   const proj = createHeadProjector(pose.headYaw, pose.headPitch);
+  const bodyH = char ? char.proportions.bodyHeight : 1.0;
+  const headScale = char ? char.proportions.headToBodyRatio : 1.0;
   const pivotX = 231 + off.x;
-  const pivotY = 126 + off.y + pose.breath;
+  const pivotY = 330 - (330 - 126) * bodyH + off.y + pose.breath;
+
+  const opts: EarGeomOptions = char
+    ? {
+        ears: char.features.ears,
+        earLength: char.proportions.earLength,
+        earWidth: char.proportions.earWidth,
+        skeleton: char.skeleton,
+        headWidth: char.proportions.headWidth,
+        headHeight: char.proportions.headHeight,
+      }
+    : {};
 
   const makeEar = (side: -1 | 1, twitch: number): HitEllipse => {
-    const ear = computeEarGeometry(proj.project, side, twitch, 0);
-    const tip = rotatePoint(ear.tip, roll);
-    const outer = rotatePoint(ear.outer, roll);
-    const inner = rotatePoint(ear.inner, roll);
-    const w = Math.abs(outer.x - inner.x) + 2;
-    const h = Math.max(12, outer.y - tip.y + 5);
+    const ear = computeEarGeometry(proj.project, side, twitch, 0, opts);
+    const tip = rotatePoint([ear.tip[0] * headScale, ear.tip[1] * headScale], roll);
+    const outer = rotatePoint([ear.outer[0] * headScale, ear.outer[1] * headScale], roll);
+    const inner = rotatePoint([ear.inner[0] * headScale, ear.inner[1] * headScale], roll);
+    const minY = Math.min(tip.y, outer.y, inner.y);
+    const maxY = Math.max(tip.y, outer.y, inner.y);
+    const w = Math.max(14, Math.abs(outer.x - inner.x) + 4);
+    const h = Math.max(12, maxY - minY + 5);
     const cx = (tip.x + (outer.x + inner.x) * 0.5) * 0.5;
     return {
       kind: "ellipse",
       x: pivotX + cx - w * 0.5,
-      y: pivotY + tip.y - 1,
+      y: pivotY + minY - 1,
       width: w,
       height: h,
     };
@@ -127,15 +285,27 @@ function buildEarEllipses(pose: PoseState): [HitEllipse, HitEllipse] {
   return [makeEar(-1, pose.earLeft), makeEar(1, pose.earRight)];
 }
 
-// Seated cat 9 bounding ellipses
-export function buildSeatedCatEllipses(pose: PoseState): HitEllipse[] {
+// Seated character bounding ellipses (proportion-aware)
+export function buildSeatedCatEllipses(pose: PoseState, char?: ResolvedCharacter): HitEllipse[] {
   const off = headOffset(pose);
+  const headScale = char ? char.proportions.headToBodyRatio : 1.0;
+  const hw = (char ? char.proportions.headWidth : 1.0) * headScale;
+  const hh = (char ? char.proportions.headHeight : 1.0) * headScale;
+  const chestW =
+    (char ? char.proportions.chestWidth : 1.0) * (char?.skeleton === "canine" ? 1.13 : 1.0);
+  const bodyH = char ? char.proportions.bodyHeight : 1.0;
+  const tailLen = char ? (char.features.tail === "none" ? 0 : char.proportions.tailLength) : 1.0;
+  const tailThick = char ? char.proportions.tailThickness : 1.0;
+
+  const headPivotY = 330 - (330 - 127) * bodyH + off.y + pose.breath;
+  const headW = 116 * hw;
+  const headH = 100 * hh;
   const head: HitEllipse = {
     kind: "ellipse",
-    x: 173 + off.x,
-    y: 84 + off.y + pose.breath,
-    width: 116,
-    height: 100,
+    x: 231 + off.x - headW * 0.5,
+    y: headPivotY - 43 * hh,
+    width: headW,
+    height: headH,
   };
 
   const trunkBase: Array<[number, number, number, number]> = [
@@ -144,30 +314,57 @@ export function buildSeatedCatEllipses(pose: PoseState): HitEllipse[] {
     [162, 239, 138, 93],
   ];
   const trunkEllipses: HitEllipse[] = trunkBase.map(([x, y, w, h]) => {
-    const m = spineWeight(y + h * 0.5);
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.5;
+    const scaledW = w * chestW;
+    const scaledH = h * bodyH;
+    const scaledCx = 231 + (cx - 231) * chestW;
+    const scaledCy = 330 - (330 - cy) * bodyH;
+    const m = spineWeight(scaledCy);
     return {
       kind: "ellipse",
-      x: x + pose.trunk.x * m,
-      y: y + (pose.trunk.y + pose.breath) * m,
-      width: w,
-      height: h,
+      x: scaledCx - scaledW * 0.5 + pose.trunk.x * m,
+      y: scaledCy - scaledH * 0.5 + (pose.trunk.y + pose.breath) * m,
+      width: scaledW,
+      height: scaledH,
     };
   });
 
-  const [earL, earR] = buildEarEllipses(pose);
+  const ears = buildEarEllipses(pose, char);
 
-  const tailEllipses: HitEllipse[] = [
-    { kind: "ellipse", x: 277, y: 279, width: 46, height: 18 },
-    { kind: "ellipse", x: 311, y: 260 + pose.tail * 0.28, width: 30, height: 31 },
-    { kind: "ellipse", x: 330, y: 243 + pose.tailTip * 0.38, width: 43, height: 26 },
-  ];
+  const tailEllipses: HitEllipse[] =
+    tailLen <= 0.02
+      ? []
+      : [
+          {
+            kind: "ellipse",
+            x: 231 + 46 * chestW,
+            y: 279,
+            width: 46 * tailLen,
+            height: 18 * tailThick,
+          },
+          {
+            kind: "ellipse",
+            x: 231 + 46 * chestW + 34 * tailLen,
+            y: 260 + pose.tail * 0.28,
+            width: 30 * tailThick,
+            height: 31 * tailThick,
+          },
+          {
+            kind: "ellipse",
+            x: 231 + 46 * chestW + 53 * tailLen,
+            y: 243 + pose.tailTip * 0.38,
+            width: 43 * tailLen,
+            height: 26 * tailThick,
+          },
+        ];
 
-  return [head, ...trunkEllipses, earL, earR, ...tailEllipses];
+  return [head, ...trunkEllipses, ...ears, ...tailEllipses];
 }
 
 // Petting normalized ellipse hit test
-export function isPointOnCat(pt: Point2D, pose: PoseState): boolean {
-  const ellipses = buildSeatedCatEllipses(pose);
+export function isPointOnCat(pt: Point2D, pose: PoseState, char?: ResolvedCharacter): boolean {
+  const ellipses = buildSeatedCatEllipses(pose, char);
   for (const e of ellipses) {
     if (e.width <= 0 || e.height <= 0) continue;
     const nx = ((pt.x - e.x) / e.width) * 2 - 1;
@@ -287,6 +484,7 @@ function buildStandingCatEllipses(
 export function buildSceneHitShapes(
   pose: PoseState,
   handover: HandoverFrame | null,
+  char?: ResolvedCharacter,
 ): SceneHitShape[] {
   const shapes: SceneHitShape[] = [];
 
@@ -296,7 +494,7 @@ export function buildSceneHitShapes(
     );
     for (const cat of cats) {
       if (cat.stand <= 0.01) {
-        for (const e of buildSeatedCatEllipses(pose)) {
+        for (const e of buildSeatedCatEllipses(pose, char)) {
           const clipped = clipEllipseHorizontally(e, handover.leftEdge, handover.rightEdge);
           if (clipped) shapes.push(clipped);
         }
@@ -305,7 +503,7 @@ export function buildSceneHitShapes(
       }
     }
   } else {
-    shapes.push(...buildSeatedCatEllipses(pose));
+    shapes.push(...buildSeatedCatEllipses(pose, char));
   }
 
   shapes.push(...KEYBOARD_HIT_RECTS);
@@ -384,6 +582,7 @@ export class HitRegionSyncer {
     pose: PoseState,
     handover: HandoverFrame | null,
     userScale: number,
+    char?: ResolvedCharacter,
   ): void {
     const inHandover = Boolean(handover && handover.playing);
     let shouldPush = this.forceNext;
@@ -397,7 +596,7 @@ export class HitRegionSyncer {
       if (this.wasHandover) {
         shouldPush = true;
       } else {
-        const sig = computePoseSignature(pose);
+        const sig = `${char?.id ?? ""}|${computePoseSignature(pose)}`;
         if (sig !== this.lastSig) {
           this.lastSig = sig;
           shouldPush = true;
@@ -409,7 +608,7 @@ export class HitRegionSyncer {
     if (!shouldPush) return;
     this.forceNext = false;
 
-    const shapes = buildSceneHitShapes(pose, handover);
+    const shapes = buildSceneHitShapes(pose, handover, char);
     const regions = projectHitRegionsToStage(shapes, userScale);
     const json = JSON.stringify(regions);
     if (json === this.lastJson) return;

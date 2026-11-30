@@ -1,9 +1,9 @@
 import type { Settings } from "../../shared/types";
+import { characterRegistry, type CharacterRegistry } from "./character";
 import {
   ANCHOR_X,
   ANCHOR_Y,
   BASE_SCALE,
-  BREEDS,
   BUBBLE_KEY_TTL_MS,
   BUBBLE_WHEEL_TTL_MS,
   MAX_BUBBLE_SCALE,
@@ -13,7 +13,6 @@ import {
   STAGE_WIDTH,
   buildRoundedRect,
   clamp,
-  normalizeBreed,
 } from "./constants";
 import {
   drawArm,
@@ -162,15 +161,20 @@ function drawSleepMarks(
 
 export class PetCanvasRenderer {
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly registry: CharacterRegistry;
   private dpr = 1;
   private diagnosticText: string | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    registry: CharacterRegistry = characterRegistry,
+  ) {
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       throw new Error("Unable to acquire CanvasRenderingContext2D");
     }
     this.ctx = ctx;
+    this.registry = registry;
     this.resize();
   }
 
@@ -256,7 +260,10 @@ export class PetCanvasRenderer {
         (c): c is HandoverCatState => c !== null,
       );
       for (const cat of shadowCats) {
-        drawGroundShadow(ctx, cat.x, cat.y, 75, 6, 0.23);
+        const a = cat.alpha !== undefined ? clamp(cat.alpha, 0, 1) : 1;
+        if (a > 0.005) {
+          drawGroundShadow(ctx, cat.x, cat.y, 75, 6, 0.23 * a);
+        }
       }
       ctx.restore();
     } else {
@@ -277,22 +284,25 @@ export class PetCanvasRenderer {
       );
       ctx.clip();
       for (const cat of standingCats) {
-        drawHandoverCat(ctx, BREEDS[cat.breed], cat);
+        drawHandoverCat(ctx, this.registry.resolve(cat.breed), cat);
       }
       ctx.restore();
     }
 
-    // Prepare seated pose & breed (either normal cat or handover seated cat)
+    // Prepare seated pose & resolved CharacterSpec
     const drawSeated = !inHandover || seatedCat !== null;
-    const seatedBreed = seatedCat
-      ? BREEDS[seatedCat.breed]
-      : BREEDS[normalizeBreed(settings.breed)];
+    const seatedAlpha =
+      seatedCat && seatedCat.alpha !== undefined ? clamp(seatedCat.alpha, 0, 1) : 1;
+    const seatedChar = this.registry.resolve(seatedCat ? seatedCat.breed : settings.breed);
     const seatedPose = seatedCat ? blendSeatedPose(seatedCat, pose) : pose;
 
     // Layer 3: Seated tail -> Seated torso & hind paws
-    if (drawSeated) {
-      drawSeatedTail(ctx, seatedBreed, seatedPose);
-      drawSeatedTorso(ctx, seatedBreed, seatedPose);
+    if (drawSeated && seatedAlpha > 0.005) {
+      ctx.save();
+      if (seatedAlpha < 1) ctx.globalAlpha *= seatedAlpha;
+      drawSeatedTail(ctx, seatedChar, seatedPose);
+      drawSeatedTorso(ctx, seatedChar, seatedPose);
+      ctx.restore();
     }
 
     // Layer 4: Keyboard
@@ -302,10 +312,13 @@ export class PetCanvasRenderer {
     drawMouse(ctx, pose, nowMs);
 
     // Layer 6: Seated left arm -> right arm -> seated head
-    if (drawSeated) {
-      drawArm(ctx, seatedBreed, seatedPose, "left");
-      drawArm(ctx, seatedBreed, seatedPose, "right");
-      drawSeatedHead(ctx, seatedBreed, seatedPose);
+    if (drawSeated && seatedAlpha > 0.005) {
+      ctx.save();
+      if (seatedAlpha < 1) ctx.globalAlpha *= seatedAlpha;
+      drawArm(ctx, seatedChar, seatedPose, "left");
+      drawArm(ctx, seatedChar, seatedPose, "right");
+      drawSeatedHead(ctx, seatedChar, seatedPose, settings.reducedMotion);
+      ctx.restore();
     }
 
     // Layer 7: Sleep "z z" (scaled with cat)

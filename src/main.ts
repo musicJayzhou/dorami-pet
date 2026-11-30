@@ -4,6 +4,8 @@ import {
   diagNote,
   getState,
   isTauriRuntime,
+  listCharacters,
+  onCharactersUpdated,
   onPanelStatus,
   onPetAction,
   onPetInput,
@@ -22,6 +24,7 @@ import {
   PoseController,
   STAGE_HEIGHT,
   STAGE_WIDTH,
+  characterRegistry,
   normalizeBreed,
   parseDemoQuery,
   type BreedKey,
@@ -84,6 +87,11 @@ export class PetApp {
           this.renderFrame(performance.now());
         },
         getMetrics: () => this.getMetrics(),
+        getHandoverDebug: () => ({
+          frame: this.handover.frame,
+          cueRecord: this.handover.lastAudioCueRecord,
+          audioCueLog: this.audio.lastDuelCueLog,
+        }),
       });
       this.demoDriver.start();
     }
@@ -121,11 +129,18 @@ export class PetApp {
   private triggerHandoverDemo(from: BreedKey, to: BreedKey, elapsedMs = 0): void {
     const nowPerf = performance.now();
     this.settings = { ...this.settings, breed: to, handoverAnimation: true };
-    this.handover.triggerHandover(from, to, nowPerf - elapsedMs);
+    this.handover.triggerHandover(from, to, nowPerf - elapsedMs, this.settings.reducedMotion);
     this.renderFrame(nowPerf);
   }
 
   private async initTauri(): Promise<void> {
+    try {
+      const catalog = await listCharacters();
+      characterRegistry.applyCatalog(catalog);
+    } catch {
+      // keep bundled built-in specs if list_characters fails
+    }
+
     try {
       const state = await getState();
       this.visible = !state.petHidden;
@@ -135,6 +150,12 @@ export class PetApp {
     } catch {
       // keep default settings if state query fails
     }
+
+    await onCharactersUpdated((catalog) => {
+      characterRegistry.applyCatalog(catalog);
+      this.hitSyncer.invalidate();
+      this.renderFrame(performance.now());
+    });
 
     await onPetSettings((next) => {
       this.applySettings(next, true);
@@ -177,9 +198,10 @@ export class PetApp {
     const normalized: Settings = {
       ...this.settings,
       ...next,
-      breed: normalizeBreed(next.breed),
+      breed: characterRegistry.resolveId(normalizeBreed(next.breed)),
     };
-    const scaleChanged = normalized.scale !== this.settings.scale;
+    const scaleChanged =
+      normalized.scale !== this.settings.scale || normalized.breed !== this.settings.breed;
     this.settings = normalized;
 
     this.pose.configure(normalized);
@@ -337,10 +359,12 @@ export class PetApp {
       paused: this.settings.paused,
     });
 
-    // Sync duel voice with handover duelStart
-    const duelCue =
-      handoverFrame && handoverFrame.playing ? handoverFrame.duelStartMs : null;
-    this.audio.syncDuel(duelCue, nowPerf);
+    // Sync duel/howl voice with handover audioCueMs (phase 0% for duel, phase 18% for howl)
+    const audioCue =
+      handoverFrame && handoverFrame.playing ? handoverFrame.audioCueMs : null;
+    const audioMaxDur =
+      handoverFrame && handoverFrame.playing ? handoverFrame.audioMaxDurationSec : 3.0;
+    this.audio.syncDuel(audioCue, nowPerf, audioMaxDur);
 
     // Update aria-label during handover
     const targetAria =
@@ -355,7 +379,8 @@ export class PetApp {
     this.framesRendered += 1;
 
     if (this.tauri) {
-      this.hitSyncer.update(nowPerf, poseState, handoverFrame, this.settings.scale);
+      const activeChar = characterRegistry.resolve(this.settings.breed);
+      this.hitSyncer.update(nowPerf, poseState, handoverFrame, this.settings.scale, activeChar);
     }
   }
 

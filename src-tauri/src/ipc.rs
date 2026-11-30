@@ -1,3 +1,4 @@
+use crate::characters::{CharacterCatalog, CharacterStore};
 use crate::config::{
     ConfigStore, FullscreenTarget, SavedPosition, Settings, SettingsPatch, StoredSettings,
 };
@@ -22,6 +23,7 @@ pub const EVENT_PET_INPUT: &str = "pet-input";
 pub const EVENT_PET_SETTINGS: &str = "pet-settings";
 pub const EVENT_PET_ACTION: &str = "pet-action";
 pub const EVENT_PANEL_STATUS: &str = "panel-status";
+pub const EVENT_CHARACTERS_UPDATED: &str = "characters-updated";
 
 const HIT_POLL_INTERVAL: Duration = Duration::from_millis(30);
 const FULLSCREEN_POLL_EVERY_TICKS: u32 = 12; // ~360 ms
@@ -102,6 +104,7 @@ pub struct RuntimeData {
 
 pub struct AppState {
     pub config_store: ConfigStore,
+    pub characters: Mutex<CharacterStore>,
     pub diag: Arc<DiagLogger>,
     pub input_hook: InputHookHandle,
     pub runtime: Mutex<RuntimeData>,
@@ -113,6 +116,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(
         config_store: ConfigStore,
+        character_store: CharacterStore,
         diag: Arc<DiagLogger>,
         stored: StoredSettings,
         imported_legacy: bool,
@@ -120,6 +124,7 @@ impl AppState {
     ) -> Self {
         Self {
             config_store,
+            characters: Mutex::new(character_store),
             diag,
             input_hook,
             runtime: Mutex::new(RuntimeData {
@@ -787,6 +792,26 @@ pub fn diag_note(
         .diag
         .try_log(&format!("frontend {text}"))
         .map_err(|e| format!("diag_note write failed: {e}"))
+}
+
+#[tauri::command]
+pub fn list_characters(state: State<'_, AppState>) -> CharacterCatalog {
+    state
+        .characters
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .catalog()
+}
+
+#[tauri::command]
+pub fn reload_characters(app: AppHandle, state: State<'_, AppState>) -> CharacterCatalog {
+    let catalog = state
+        .characters
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .reload();
+    let _ = app.emit(EVENT_CHARACTERS_UPDATED, &catalog);
+    catalog
 }
 
 pub fn attach_main_window_handlers(app: &AppHandle) {

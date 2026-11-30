@@ -1,20 +1,14 @@
-import {
-  TABBY_CREAM,
-  TABBY_STRIPE,
-  TABBY_TAIL_TIP,
-  clamp,
-  lerp,
-  lerpColor,
-} from "./constants";
+import { blendHex, type ResolvedCharacter } from "./character";
+import { clamp, lerp } from "./constants";
 import {
   HIND_PAWS,
   createTabbyLimbGradient,
   drawHead,
-  drawTabbyTorsoMarkings,
+  drawTorsoMarkings,
   hindPawCubics,
   strokeCubicBand,
 } from "./draw-cat";
-import type { BreedPalette, HandoverCatState, Point2D } from "./types";
+import type { HandoverCatState, Point2D } from "./types";
 
 type CubicSeg = [number, number, number, number, number, number];
 type BodyFrame = [[number, number], ...CubicSeg[]];
@@ -150,8 +144,8 @@ const SETTLE_BODY: BodyFrame = [
   FORE_LIMB_SETTLE[1],
   FORE_LIMB_SETTLE[2],
   FORE_LIMB_SETTLE[3],
-  [73, -35, 73, -70, 63, -101], // ne
-  [57, -121, 46, -154, 40, -182], // us
+  [73, -35, 73, -70, 63, -101],
+  [57, -121, 46, -154, 40, -182],
 ];
 
 const FAR_HIND_SETTLE: readonly CubicSeg[] = [
@@ -205,23 +199,22 @@ function footSwing(
   };
 }
 
-// Interpolate main body 14-segment frame for current cat posture
-function buildBodyFrame(cat: HandoverCatState): BodyFrame {
-  const turnBlend = cat.turningToExit
-    ? 1 - Math.abs(cat.heading)
-    : 0;
-  const settleBlend = cat.settlingAtKeys
-    ? clamp(1 - Math.abs(cat.heading), 0, 1)
-    : 0;
+// Interpolate main body 14-segment frame for current posture
+function buildBodyFrame(cat: HandoverCatState, char: ResolvedCharacter): BodyFrame {
+  const turnBlend = cat.turningToExit ? 1 - Math.abs(cat.heading) : 0;
+  const settleBlend = cat.settlingAtKeys ? clamp(1 - Math.abs(cat.heading), 0, 1) : 0;
 
-  const baseSeated = settleBlend > 0
-    ? (KF_SEATED.map((seg, idx) =>
-        lerpArray(seg, SETTLE_BODY[idx], settleBlend),
-      ) as BodyFrame)
-    : KF_SEATED;
+  const baseSeated =
+    settleBlend > 0
+      ? (KF_SEATED.map((seg, idx) =>
+          lerpArray(seg, SETTLE_BODY[idx], settleBlend),
+        ) as BodyFrame)
+      : KF_SEATED;
 
+  // Canine has flatter backline during brace (less extreme feline Halloween arch)
+  const effectiveTension = char.skeleton === "canine" ? cat.tension * 0.55 : cat.tension;
   const standing = KF_WALKING.map((seg, idx) =>
-    lerpArray(seg, KF_BRACED[idx], cat.tension),
+    lerpArray(seg, KF_BRACED[idx], effectiveTension),
   ) as BodyFrame;
 
   let merged = baseSeated.map((seg, idx) =>
@@ -239,12 +232,45 @@ function buildBodyFrame(cat: HandoverCatState): BodyFrame {
 
 function deformPoint(
   cat: HandoverCatState,
+  char: ResolvedCharacter,
   x: number,
   y: number,
   isFore: boolean,
   isNear: boolean,
   bracedFarHind: boolean,
 ): [number, number] {
+  const { bodyLength, legLength, chestWidth } = char.proportions;
+  const isCanine = char.skeleton === "canine";
+
+  // Apply bodyLength horizontally (when standing) and chestWidth (when seated)
+  const scaleX = lerp(chestWidth * (isCanine ? 1.12 : 1.0), bodyLength * (isCanine ? 1.06 : 1.0), cat.stand);
+  let sx = x * scaleX;
+  let sy = y;
+
+  // Apply legLength vertically below belly line y = -82 (keeps feet grounded at y = 0!)
+  if (cat.stand > 0.01 && legLength !== 1.0) {
+    if (sy < -82) {
+      sy = sy - 82 * (legLength - 1) * cat.stand;
+    } else {
+      sy = sy * lerp(1, legLength, cat.stand);
+    }
+  }
+
+  // Canine deeper chest keel in standing profile (front-lower torso fuller)
+  if (isCanine && cat.stand > 0.05 && x > 18 && y < -45 && y > -135) {
+    sx += 10 * cat.stand;
+    sy += 8 * cat.stand;
+  }
+
+  // Howl chest lift (upper torso y < -82 only; feet at y >= -82 stay grounded at y = 0!)
+  if (cat.howl && y < -82) {
+    const wChest = clamp((-82 - y) / 90, 0, 1);
+    sy += (-14 * cat.howl.chestLift + cat.howl.breathY) * wChest;
+    if (x > 0) {
+      sx += 6 * cat.howl.chestLift * wChest;
+    }
+  }
+
   const m = clamp((y + 82) / 69, 0, 1) * cat.stand;
   const bob = (12 * cat.crouch - 2.4 * cat.stride * Math.sin(cat.step) ** 2) * cat.stand;
   const swing = footSwing(cat, isFore, isNear);
@@ -261,20 +287,24 @@ function deformPoint(
     dy -= 8 * m;
   }
 
-  return [x + dx, y + dy];
+  return [sx + dx, sy + dy];
 }
 
-function buildBodyPath(frame: BodyFrame, cat: HandoverCatState): Path2D {
+function buildBodyPath(
+  frame: BodyFrame,
+  cat: HandoverCatState,
+  char: ResolvedCharacter,
+): Path2D {
   const path = new Path2D();
-  const s0 = deformPoint(cat, frame[0][0], frame[0][1], true, true, false);
+  const s0 = deformPoint(cat, char, frame[0][0], frame[0][1], true, true, false);
   path.moveTo(s0[0], s0[1]);
 
   for (let i = 1; i < frame.length; i++) {
     const seg = frame[i] as CubicSeg;
     const isFore = i >= 8;
-    const p1 = deformPoint(cat, seg[0], seg[1], isFore, true, false);
-    const p2 = deformPoint(cat, seg[2], seg[3], isFore, true, false);
-    const p3 = deformPoint(cat, seg[4], seg[5], isFore, true, false);
+    const p1 = deformPoint(cat, char, seg[0], seg[1], isFore, true, false);
+    const p2 = deformPoint(cat, char, seg[2], seg[3], isFore, true, false);
+    const p3 = deformPoint(cat, char, seg[4], seg[5], isFore, true, false);
     path.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
   }
   path.closePath();
@@ -285,6 +315,7 @@ function buildBodyPath(frame: BodyFrame, cat: HandoverCatState): Path2D {
 function buildFarLegPath(
   frame: BodyFrame,
   cat: HandoverCatState,
+  char: ResolvedCharacter,
   isFore: boolean,
 ): { path: Path2D; topY: number; botY: number } {
   const path = new Path2D();
@@ -307,15 +338,15 @@ function buildFarLegPath(
       segs.push(lerpArray(seatedRef[k], standSeg, cat.stand) as CubicSeg);
     }
 
-    const start = deformPoint(cat, segs[0][0], segs[0][1], false, false, true);
+    const start = deformPoint(cat, char, segs[0][0], segs[0][1], false, false, true);
     path.moveTo(start[0], start[1]);
     topY = start[1];
     botY = start[1];
 
     for (const seg of segs) {
-      const p1 = deformPoint(cat, seg[0], seg[1], false, false, true);
-      const p2 = deformPoint(cat, seg[2], seg[3], false, false, true);
-      const p3 = deformPoint(cat, seg[4], seg[5], false, false, true);
+      const p1 = deformPoint(cat, char, seg[0], seg[1], false, false, true);
+      const p2 = deformPoint(cat, char, seg[2], seg[3], false, false, true);
+      const p3 = deformPoint(cat, char, seg[4], seg[5], false, false, true);
       path.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
       topY = Math.min(topY, p3[1]);
       botY = Math.max(botY, p3[1]);
@@ -323,16 +354,16 @@ function buildFarLegPath(
     path.closePath();
   } else {
     const startSeg = frame[8] as CubicSeg;
-    const start = deformPoint(cat, startSeg[0], startSeg[1], true, false, false);
+    const start = deformPoint(cat, char, startSeg[0], startSeg[1], true, false, false);
     path.moveTo(start[0], start[1]);
     topY = start[1];
     botY = start[1];
 
     for (let i = 8; i <= 12; i++) {
       const seg = frame[i] as CubicSeg;
-      const p1 = deformPoint(cat, seg[0], seg[1], true, false, false);
-      const p2 = deformPoint(cat, seg[2], seg[3], true, false, false);
-      const p3 = deformPoint(cat, seg[4], seg[5], true, false, false);
+      const p1 = deformPoint(cat, char, seg[0], seg[1], true, false, false);
+      const p2 = deformPoint(cat, char, seg[2], seg[3], true, false, false);
+      const p3 = deformPoint(cat, char, seg[4], seg[5], true, false, false);
       path.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
       topY = Math.min(topY, p3[1]);
       botY = Math.max(botY, p3[1]);
@@ -343,53 +374,109 @@ function buildFarLegPath(
   return { path, topY, botY };
 }
 
-// Standing leg shading gradient
+// Standing leg shading gradient — driven purely by pattern & palette
 function getStandingLegFill(
   ctx: CanvasRenderingContext2D,
-  breed: BreedPalette,
+  char: ResolvedCharacter,
   topY: number,
   botY: number,
   isFar: boolean,
 ): string | CanvasGradient {
-  if (breed.id === "black") {
-    if (!isFar) return breed.fur;
-    const g = ctx.createLinearGradient(0, topY, 0, botY);
-    g.addColorStop(0, "#211f22");
-    g.addColorStop(1, "#171619");
-    return g;
-  }
-  if (breed.id === "siamese") {
+  const { palette, pattern } = char;
+  if (pattern.type === "pointed" && (pattern.regions.has("limbs") || pattern.regions.has("paws"))) {
     const g = ctx.createLinearGradient(0, topY, 0, botY);
     if (isFar) {
-      g.addColorStop(0, "#b49a81");
-      g.addColorStop(0.57, "#ac9178");
-      g.addColorStop(0.85, "#705945");
-      g.addColorStop(1, "#584333");
+      g.addColorStop(0, blendHex(palette.body, palette.pattern, 0.3));
+      g.addColorStop(0.57, blendHex(palette.body, palette.pattern, 0.36));
+      g.addColorStop(0.85, blendHex(palette.body, palette.pattern, 0.7));
+      g.addColorStop(1, blendHex(palette.body, palette.pattern, 0.85));
     } else {
-      g.addColorStop(0, "#eee2cf");
-      g.addColorStop(0.57, "#eee2cf");
-      g.addColorStop(0.85, "#b8a18a");
-      g.addColorStop(1, "#79614c");
+      g.addColorStop(0, palette.body);
+      g.addColorStop(0.57, palette.body);
+      g.addColorStop(0.85, blendHex(palette.body, palette.pattern, 0.32));
+      g.addColorStop(1, blendHex(palette.body, palette.pattern, 0.65));
     }
     return g;
   }
-  return createTabbyLimbGradient(ctx, 0, botY - 66, 0, botY, false, isFar ? 1 : 0);
+  if (pattern.type === "tabby" && (pattern.regions.has("limbs") || pattern.regions.has("paws"))) {
+    return createTabbyLimbGradient(ctx, char, 0, botY - 66, 0, botY, false, isFar ? 1 : 0);
+  }
+  if (
+    (pattern.type === "bicolor" || pattern.type === "tuxedo" || pattern.type === "calico") &&
+    pattern.regions.has("paws")
+  ) {
+    const bodyCol = isFar ? blendHex(palette.body, "#000000", 0.14) : palette.body;
+    const sockCol = isFar ? blendHex(palette.belly, "#000000", 0.08) : palette.belly;
+    const g = ctx.createLinearGradient(0, topY, 0, botY);
+    g.addColorStop(0, bodyCol);
+    g.addColorStop(0.76, bodyCol);
+    g.addColorStop(0.8, sockCol);
+    g.addColorStop(1, sockCol);
+    return g;
+  }
+  if (!isFar) return palette.body;
+  const g = ctx.createLinearGradient(0, topY, 0, botY);
+  g.addColorStop(0, blendHex(palette.body, "#000000", 0.1));
+  g.addColorStop(1, blendHex(palette.body, "#000000", 0.22));
+  return g;
 }
 
-// Standing tail
+// Standing tail — driven by features.tail, proportions.tailLength/tailThickness, palette & pattern
 function drawStandingTail(
   ctx: CanvasRenderingContext2D,
-  breed: BreedPalette,
+  char: ResolvedCharacter,
   cat: HandoverCatState,
 ): void {
+  const { features, proportions, palette, pattern } = char;
+  const tailLen = proportions.tailLength;
+  if (features.tail === "none" || tailLen <= 0.01) return;
+
   const absHead = Math.abs(cat.heading);
   const bob = (12 * cat.crouch - 2.4 * cat.stride * Math.sin(cat.step) ** 2) * cat.stand;
+  const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.06 : 1.0);
+  const legShiftY = -82 * (proportions.legLength - 1) * cat.stand;
+  const howl = cat.howl ?? null;
+  const isShortCanineCarrot =
+    char.skeleton === "canine" && features.tail === "fluffy" && tailLen <= 0.45;
 
   const pts: Point2D[] = TAIL_STANDING_PTS.map((sp, idx) => {
     const frac = idx / 6;
     const sway = frac * 4 * cat.stride * Math.sin(cat.step - frac) + bob;
-    const droopY = (1 - cat.tension) * 21 * frac;
-    const standPt: [number, number] = [sp[0] + sway, sp[1] + droopY];
+    const baseDroop = isShortCanineCarrot ? (1 - cat.tension) * 5 * frac * tailLen : (1 - cat.tension) * 21 * frac;
+    const droopY = howl ? baseDroop * (1 - howl.bodyWeight) : baseDroop;
+    const baseStandX = TAIL_STANDING_PTS[0][0] * bodyLen;
+    const baseStandY = TAIL_STANDING_PTS[0][1] + legShiftY;
+    let dx = (sp[0] - TAIL_STANDING_PTS[0][0]) * tailLen;
+    let dy = (sp[1] - TAIL_STANDING_PTS[0][1]) * tailLen;
+    if (isShortCanineCarrot) {
+      // Short upright slightly forward-canted carrot tail (e.g. Westie)
+      dx = (-14 * frac + 18 * frac * frac) * tailLen;
+      dy = -124 * frac * tailLen;
+    } else if (features.tail === "curled") {
+      // Curl tail tip forward over back
+      dx += frac * frac * 38 * tailLen;
+      dy += frac * 18 * tailLen;
+    } else if (features.tail === "bob") {
+      dx *= 0.25;
+      dy *= 0.25;
+    }
+
+    // Howl tail lift (root idx=0 stays strictly locked at hip anchor)
+    let howlDx = 0;
+    let howlDy = 0;
+    if (howl && idx > 0) {
+      const flutter =
+        !howl.reducedMotion && howl.phase === "howl"
+          ? 2.5 * frac * Math.sin(2 * Math.PI * 3.5 * howl.timeSec)
+          : 0;
+      howlDy = -28 * howl.tailLift * Math.pow(frac, 0.85) + flutter;
+      howlDx = 10 * howl.tailLift * frac;
+    }
+
+    const standPt: [number, number] = [
+      baseStandX + dx + sway + howlDx,
+      baseStandY + dy + droopY + howlDy,
+    ];
     const seatPt: [number, number] = [
       TAIL_SEATED_PTS[idx][0] * (cat.heading < 0 ? -1 : 1),
       TAIL_SEATED_PTS[idx][1],
@@ -406,47 +493,59 @@ function drawStandingTail(
   path.bezierCurveTo(pts[1].x, pts[1].y, pts[2].x, pts[2].y, pts[3].x, pts[3].y);
   path.bezierCurveTo(pts[4].x, pts[4].y, pts[5].x, pts[5].y, pts[6].x, pts[6].y);
 
-  const outerW = lerp(18.5, 22, cat.stand);
-  const innerW = lerp(17, 20, cat.stand);
+  const thickBoost =
+    proportions.tailThickness *
+    (isShortCanineCarrot
+      ? 0.82
+      : features.tail === "fluffy" || features.tail === "curled"
+        ? 1.22
+        : 1.0);
+  const outerW = lerp(18.5, 22, cat.stand) * thickBoost;
+  const innerW = lerp(17, 20, cat.stand) * thickBoost;
+  const baseFill =
+    pattern.type === "pointed" && pattern.regions.has("tail")
+      ? palette.pattern
+      : palette.body;
 
   ctx.save();
   ctx.lineCap = "round";
-  ctx.strokeStyle = breed.edge;
+  ctx.strokeStyle = palette.outline;
   ctx.lineWidth = outerW;
   ctx.stroke(path);
 
-  ctx.strokeStyle = breed.point ?? breed.fur;
+  ctx.strokeStyle = baseFill;
   ctx.lineWidth = innerW;
   ctx.stroke(path);
 
-  if (breed.tabby) {
-    strokeCubicBand(ctx, pts[3], pts[4], pts[5], pts[6], 0.08, 0.24, TABBY_STRIPE, innerW);
-    strokeCubicBand(ctx, pts[3], pts[4], pts[5], pts[6], 0.46, 0.64, TABBY_STRIPE, innerW);
-    strokeCubicBand(ctx, pts[3], pts[4], pts[5], pts[6], 0.82, 1.0, TABBY_TAIL_TIP, innerW);
+  if (pattern.type === "tabby" && pattern.regions.has("tail")) {
+    strokeCubicBand(ctx, pts[3], pts[4], pts[5], pts[6], 0.08, 0.24, palette.pattern, innerW);
+    strokeCubicBand(ctx, pts[3], pts[4], pts[5], pts[6], 0.46, 0.64, palette.pattern, innerW);
+    strokeCubicBand(ctx, pts[3], pts[4], pts[5], pts[6], 0.82, 1.0, palette.tailTip, innerW);
     ctx.beginPath();
     ctx.arc(pts[6].x, pts[6].y, innerW * 0.5, 0, Math.PI * 2);
-    ctx.fillStyle = TABBY_TAIL_TIP;
+    ctx.fillStyle = palette.tailTip;
     ctx.fill();
   }
   ctx.restore();
 }
 
-// Bristled back fur tuft
+// Bristled back fur tuft (scaled by features.bristle)
 function drawBristleTuft(
   ctx: CanvasRenderingContext2D,
-  breed: BreedPalette,
+  char: ResolvedCharacter,
   frame: BodyFrame,
   cat: HandoverCatState,
 ): void {
-  const u = cat.tension * cat.stand;
+  const bristleScale = char.features.bristle;
+  if (bristleScale <= 0.01) return;
+  const u = cat.tension * cat.stand * bristleScale;
   if (u <= 0.03) return;
 
-  // Evaluate cubic segment 1 at t = 0.52 so tuft sits flush on the arched spine
-  const p0 = deformPoint(cat, frame[0][0], frame[0][1], true, true, false);
+  const p0 = deformPoint(cat, char, frame[0][0], frame[0][1], true, true, false);
   const seg = frame[1] as CubicSeg;
-  const p1 = deformPoint(cat, seg[0], seg[1], false, true, false);
-  const p2 = deformPoint(cat, seg[2], seg[3], false, true, false);
-  const p3 = deformPoint(cat, seg[4], seg[5], false, true, false);
+  const p1 = deformPoint(cat, char, seg[0], seg[1], false, true, false);
+  const p2 = deformPoint(cat, char, seg[2], seg[3], false, true, false);
+  const p3 = deformPoint(cat, char, seg[4], seg[5], false, true, false);
   const t = 0.52;
   const mt = 1 - t;
   const ax =
@@ -477,105 +576,131 @@ function drawBristleTuft(
   fillPath.lineTo(-14, 7);
   fillPath.closePath();
 
-  ctx.fillStyle = breed.fur;
+  ctx.fillStyle = char.palette.body;
   ctx.fill(fillPath);
-  ctx.strokeStyle = breed.edge;
+  ctx.strokeStyle = char.palette.outline;
   ctx.lineWidth = 1.4;
   ctx.stroke(ridge);
 
   ctx.restore();
 }
 
-// Complete standing / walking / braced handover cat renderer
+// Complete standing / walking / braced handover character renderer
 export function drawHandoverCat(
   ctx: CanvasRenderingContext2D,
-  breed: BreedPalette,
+  char: ResolvedCharacter,
   cat: HandoverCatState,
 ): void {
+  const { palette, pattern, proportions } = char;
   const dir = cat.heading < 0 ? -1 : 1;
   const sideBlend = clamp(cat.stand * Math.abs(cat.heading), 0, 1);
-  const frame = buildBodyFrame(cat);
-  const bodyPath = buildBodyPath(frame, cat);
+  const frame = buildBodyFrame(cat, char);
+  const bodyPath = buildBodyPath(frame, cat, char);
 
   ctx.save();
+  if (cat.alpha !== undefined && cat.alpha < 1) {
+    ctx.globalAlpha *= clamp(cat.alpha, 0, 1);
+  }
   ctx.translate(cat.x, cat.y);
   ctx.scale(dir, 1);
 
   // 1. Standing tail behind body
-  drawStandingTail(ctx, breed, cat);
+  drawStandingTail(ctx, char, cat);
 
   // 2. Far-side hind & fore legs
   if (cat.stand > 0.02) {
-    const farHind = buildFarLegPath(frame, cat, false);
-    ctx.fillStyle = getStandingLegFill(ctx, breed, farHind.topY, farHind.botY, true);
+    const farHind = buildFarLegPath(frame, cat, char, false);
+    ctx.fillStyle = getStandingLegFill(ctx, char, farHind.topY, farHind.botY, true);
     ctx.fill(farHind.path);
-    ctx.strokeStyle = breed.edge;
+    ctx.strokeStyle = palette.outline;
     ctx.lineWidth = 1.4;
     ctx.stroke(farHind.path);
 
-    const farFore = buildFarLegPath(frame, cat, true);
-    ctx.fillStyle = getStandingLegFill(ctx, breed, farFore.topY, farFore.botY, true);
+    const farFore = buildFarLegPath(frame, cat, char, true);
+    ctx.fillStyle = getStandingLegFill(ctx, char, farFore.topY, farFore.botY, true);
     ctx.fill(farFore.path);
-    ctx.strokeStyle = breed.edge;
+    ctx.strokeStyle = palette.outline;
     ctx.lineWidth = 1.4;
     ctx.stroke(farFore.path);
   }
 
   // 3. Bristled back fur tuft during duel
-  drawBristleTuft(ctx, breed, frame, cat);
+  drawBristleTuft(ctx, char, frame, cat);
 
   // 4. Main body & near legs
-  ctx.fillStyle = breed.fur;
+  ctx.fillStyle = palette.body;
   ctx.fill(bodyPath);
 
-  // Clipped breed torso & near-leg markings
+  // Clipped torso & near-leg markings
   ctx.save();
   ctx.clip(bodyPath);
-  if (breed.id === "siamese") {
-    const legGrad = getStandingLegFill(ctx, breed, -100, 0, false);
+  if (pattern.type === "pointed") {
+    const legGrad = getStandingLegFill(ctx, char, -100, 0, false);
     ctx.fillStyle = legGrad;
-    ctx.fillRect(-110, -90, 200, 100);
-  } else if (breed.tabby) {
-    drawTabbyTorsoMarkings(ctx, sideBlend, (u, d) => ({
-      x: u + cat.lean * 4,
-      y: d + cat.crouch * 10,
+    ctx.fillRect(-130, -90, 260, 100);
+  } else {
+    drawTorsoMarkings(ctx, char, sideBlend, (u, d) => ({
+      x: u * proportions.bodyLength + cat.lean * 4,
+      y: d + cat.crouch * 10 - 82 * (proportions.legLength - 1) * cat.stand,
     }));
-    // Tabby near-leg sock bands
-    ctx.fillStyle = lerpColor(TABBY_CREAM, "#fff4df", 0.5);
-    const hindFoot = deformPoint(cat, -78, -6, false, true, false);
-    const foreFoot = deformPoint(cat, 38, -6, true, true, false);
-    ctx.beginPath();
-    ctx.ellipse(hindFoot[0], hindFoot[1], 18, 12, 0, 0, Math.PI * 2);
-    ctx.ellipse(foreFoot[0], foreFoot[1], 18, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (
+      pattern.regions.has("paws") &&
+      (pattern.type === "tabby" ||
+        pattern.type === "bicolor" ||
+        pattern.type === "tuxedo" ||
+        pattern.type === "calico")
+    ) {
+      ctx.fillStyle = palette.belly;
+      const hindFoot = deformPoint(cat, char, -78, -6, false, true, false);
+      const foreFoot = deformPoint(cat, char, 38, -6, true, true, false);
+      const pw = 18 * proportions.pawScale;
+      const ph = 12 * proportions.pawScale;
+      ctx.beginPath();
+      ctx.ellipse(hindFoot[0], hindFoot[1], pw, ph, 0, 0, Math.PI * 2);
+      ctx.ellipse(foreFoot[0], foreFoot[1], pw, ph, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 
-  ctx.strokeStyle = breed.edge;
+  ctx.strokeStyle = palette.outline;
   ctx.lineWidth = lerp(1.0, 1.8, cat.stand);
   ctx.stroke(bodyPath);
 
-  // 5. Head (interpolated front -> side profile)
+  // 5. Head (interpolated front -> side profile, with howl neck-pivot tilt & open jaw)
   const bob = (12 * cat.crouch - 2.4 * cat.stride * Math.sin(cat.step) ** 2) * cat.stand;
-  const headX = lerp(0, 60, sideBlend) + cat.lean * 7;
-  const headY = lerp(-204, cat.headHeightOffset, cat.stand) + bob;
+  const legShiftY = -82 * (proportions.legLength - 1) * cat.stand;
+  const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.06 : 1.0);
+  const howl = cat.howl ?? null;
+  const topGuardY = howl ? clamp((howl.headTiltDeg - 35) / 20, 0, 1) * 8 : 0;
+  const chestLiftY = howl ? -10 * howl.chestLift + howl.breathY : 0;
+  const headX = lerp(0, 60 * bodyLen, sideBlend) + cat.lean * 7 + (howl ? 4 * howl.chestLift : 0);
+  const headY = lerp(-204, cat.headHeightOffset, cat.stand) + bob + legShiftY + chestLiftY + topGuardY;
+  const neckX = lerp(0, 42 * bodyLen, sideBlend) + (howl ? 4 * howl.chestLift : 0);
+  const neckY = lerp(-168, -148, cat.stand) + bob + legShiftY + chestLiftY + topGuardY;
   const localYaw = dir * cat.look * 0.44 * (1 - sideBlend * 0.5);
+  const howlClosed = howl ? lerp(0, 0.65, clamp(howl.headTiltDeg / 38, 0, 1)) : 0;
 
-  drawHead(ctx, breed, {
+  drawHead(ctx, char, {
     yaw: localYaw,
     pitch: cat.pitch + cat.tension * 0.14,
     roll: cat.tension * 0.08 * sideBlend,
     pivotX: headX,
     pivotY: headY,
+    neckPivotX: neckX,
+    neckPivotY: neckY,
     gaze: { x: clamp(dir * cat.look * 5, -5, 5), y: cat.tension * 2 },
     turn: dir * cat.look * 4,
-    closed: 0,
+    closed: howlClosed,
     keyboardReady: 0,
     earLeft: -cat.tension * 10,
     earRight: -cat.tension * 10,
     sideBlend,
     tension: cat.tension,
     bodyMask: bodyPath,
+    reducedMotion: howl?.reducedMotion ?? false,
+    timeSec: howl?.timeSec ?? 0,
+    howl,
   });
 
   ctx.restore();

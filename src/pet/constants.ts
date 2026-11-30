@@ -1,4 +1,4 @@
-import type { BreedKey, BreedPalette, Point2D, Side } from "./types";
+import type { BreedKey, Point2D, Side } from "./types";
 
 // Stage & Coordinate Constants
 export const STAGE_WIDTH = 564;
@@ -11,7 +11,7 @@ export const MIN_USER_SCALE = 0.4;
 export const MAX_USER_SCALE = 1.4;
 export const MIN_BUBBLE_SCALE = 0.5;
 export const MAX_BUBBLE_SCALE = 2.0;
-export const DEFAULT_BREED: BreedKey = "tangerine";
+export const DEFAULT_BREED: BreedKey = "huangzongzi";
 
 // Desk Perspective Projection Constants
 export const DESK_RECT = { x: 112, y: 331, width: 288, height: 68 } as const;
@@ -50,60 +50,13 @@ export const BUBBLE_WHEEL_TTL_MS = 1000;
 export const BUBBLE_KEY_TTL_MS = 1150;
 export const BUBBLE_MAX_COUNT = 7;
 
-// Tabby & Breed Color Constants
-export const TABBY_CREAM = "#fff4df";
-export const TABBY_STRIPE = "#aa632f";
-export const TABBY_FUR = "#d79754";
-export const TABBY_TAIL_TIP = "#efc394";
-export const TABBY_FLANK = "#bf8046";
-export const TABBY_ARM_RING = "#bf7c40";
-export const TABBY_NOSE = "#af6d57";
-export const TABBY_EAR_INNER = "#e9ac83";
-
-export const BREEDS: Record<BreedKey, BreedPalette> = {
-  black: {
-    id: "black",
-    fur: "#19171b",
-    edge: "#333036",
-    iris: "#e5f672",
-    whisker: "#b4aead",
-    outerWhisker: "#676269",
-    point: null,
-    tabby: false,
-    puffCheek: "#ded4c4",
-    armGlowRgb: [234, 232, 227],
-  },
-  siamese: {
-    id: "siamese",
-    fur: "#eee2cf",
-    edge: "#6c594a",
-    iris: "#69d1ff",
-    whisker: "#675044",
-    outerWhisker: "#676269",
-    point: "#3d2c22",
-    tabby: false,
-    puffCheek: "#eedcca",
-    armGlowRgb: [104, 84, 68],
-  },
-  tangerine: {
-    id: "tangerine",
-    fur: TABBY_FUR,
-    edge: "#8c603d",
-    iris: "#b7be73",
-    whisker: "#fff5df",
-    outerWhisker: "#f2e4cd",
-    point: null,
-    tabby: true,
-    puffCheek: "#ded4c4",
-    armGlowRgb: [142, 96, 62],
-  },
-};
-
+// Legacy alias normalization (accepts any custom character id; maps legacy "tangerine" -> "huangzongzi")
 export function normalizeBreed(raw: string | undefined | null): BreedKey {
-  if (raw === "black" || raw === "siamese" || raw === "tangerine") {
-    return raw;
-  }
-  return DEFAULT_BREED;
+  if (typeof raw !== "string") return DEFAULT_BREED;
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_BREED;
+  if (trimmed === "tangerine") return "huangzongzi";
+  return trimmed;
 }
 
 export function clamp(v: number, lo: number, hi: number): number {

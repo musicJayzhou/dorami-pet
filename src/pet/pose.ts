@@ -26,6 +26,7 @@ import {
   lerp,
   smoothstep,
 } from "./constants";
+import { characterRegistry } from "./character";
 import { isPointOnCat } from "./hit-regions";
 import {
   MOUSE_ALL_CODES,
@@ -453,7 +454,8 @@ export class PoseController {
     }
 
     const sceneCursor = stageToScene({ x, y }, this.settings.scale);
-    const onCat = isPointOnCat(sceneCursor, this.state);
+    const activeChar = characterRegistry.resolve(this.settings.breed);
+    const onCat = isPointOnCat(sceneCursor, this.state, activeChar);
     this.hoveringCat = onCat;
 
     if (!this.mouseSample) {

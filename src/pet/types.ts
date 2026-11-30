@@ -1,6 +1,6 @@
 import type { PetInputFrame, PetInputPulse, Settings } from "../../shared/types";
 
-export type BreedKey = "black" | "siamese" | "tangerine";
+export type BreedKey = string;
 export type Side = "left" | "right";
 
 export interface Point2D {
@@ -62,6 +62,20 @@ export interface PoseState {
   timeSec: number;
 }
 
+export interface HowlRenderState {
+  phase: "windup" | "howl" | "recover";
+  progress: number;
+  headTiltRad: number;
+  headTiltDeg: number;
+  mouthOpenRad: number;
+  chestLift: number;
+  tailLift: number;
+  bodyWeight: number;
+  breathY: number;
+  timeSec: number;
+  reducedMotion: boolean;
+}
+
 export interface HandoverCatState {
   breed: BreedKey;
   x: number;
@@ -79,14 +93,18 @@ export interface HandoverCatState {
   turningToExit: boolean;
   settlingAtKeys: boolean;
   headHeightOffset: number;
+  alpha?: number;
+  howl?: HowlRenderState | null;
 }
 
 export interface HandoverFrame {
   playing: boolean;
+  mode: "duel" | "howl";
   phase:
     | "approach"
     | "brace"
     | "duel"
+    | "howl"
     | "turn"
     | "exit"
     | "watch"
@@ -98,6 +116,10 @@ export interface HandoverFrame {
   rightEdge: number;
   duelStartMs: number;
   duelEndMs: number;
+  audioCueMs: number | null;
+  audioMaxDurationSec: number;
+  howlState?: HowlRenderState | null;
+  residentFadeAlpha?: number;
   visitor: HandoverCatState;
   resident: HandoverCatState | null;
 }
