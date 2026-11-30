@@ -1,6 +1,6 @@
 import type { PetInputFrame, PetInputPulse, Settings } from "../../shared/types";
 
-export type BreedKey = "black" | "siamese" | "huangzongzi";
+export type BreedKey = "black" | "siamese" | "tangerine";
 export type Side = "left" | "right";
 
 export interface Point2D {

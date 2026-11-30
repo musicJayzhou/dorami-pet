@@ -3,6 +3,7 @@ use crate::ipc::{
     AppState, PanelStatusEvent, PetActionEvent, EVENT_PANEL_STATUS, EVENT_PET_ACTION,
     EVENT_PET_SETTINGS,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -10,8 +11,8 @@ use tauri::{
     Position, Size, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
 };
 
-pub const TRAY_ID: &str = "mossling-tray";
-pub const TRAY_TOOLTIP: &str = "Clack Clack — 键鼠桌面伙伴";
+pub const TRAY_ID: &str = "dorami-tray";
+pub const TRAY_TOOLTIP: &str = "Dorami Pet — 键鼠桌面伙伴";
 
 pub const MENU_VISIBILITY: &str = "visibility";
 pub const MENU_SETTINGS: &str = "settings";
@@ -32,6 +33,25 @@ pub const SETTINGS_WIDTH: f64 = 760.0;
 pub const SETTINGS_HEIGHT: f64 = 596.0;
 pub const SETTINGS_MIN_WIDTH: f64 = 340.0;
 pub const SETTINGS_MIN_HEIGHT: f64 = 260.0;
+
+static SETTINGS_CREATING: AtomicBool = AtomicBool::new(false);
+
+struct SettingsCreatingGuard;
+
+impl SettingsCreatingGuard {
+    fn try_acquire() -> Option<Self> {
+        SETTINGS_CREATING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for SettingsCreatingGuard {
+    fn drop(&mut self) {
+        SETTINGS_CREATING.store(false, Ordering::Release);
+    }
+}
 
 #[cfg(target_os = "windows")]
 pub fn compute_pet_exstyle(current: u32, click_through: bool) -> u32 {
@@ -142,7 +162,7 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         MenuItem::with_id(app, MENU_CLICKTHROUGH, "切换完全穿透", true, None::<&str>)?;
     let reset_item = MenuItem::with_id(app, MENU_RESET, "重置桌宠位置", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, MENU_QUIT, "退出 Clack Clack", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, MENU_QUIT, "退出 Dorami Pet", true, None::<&str>)?;
 
     Menu::with_items(
         app,
@@ -176,7 +196,11 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             } = event
             {
                 let app = tray.app_handle();
-                let _ = show_and_focus_pet(app);
+                if let Err(err) = show_and_focus_pet(app) {
+                    app.state::<AppState>()
+                        .diag
+                        .log(&format!("tray left-click show_and_focus_pet error: {err}"));
+                }
             }
         });
 
@@ -191,10 +215,25 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn handle_menu_action(app: &AppHandle, id: &str) {
     match id {
         MENU_VISIBILITY => {
-            let _ = toggle_pet_visibility(app, None);
+            if let Err(err) = toggle_pet_visibility(app, None) {
+                app.state::<AppState>()
+                    .diag
+                    .log(&format!("menu visibility error: {err}"));
+            }
         }
         MENU_SETTINGS => {
-            let _ = open_or_focus_settings_window(app);
+            // Spawn off the synchronous `on_menu_event` callback so Tauri's
+            // `menu.global_event_listeners` mutex is released before WebView2
+            // pumps Win32 messages during window creation.
+            let app_handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = open_or_focus_settings_window(&app_handle) {
+                    app_handle
+                        .state::<AppState>()
+                        .diag
+                        .log(&format!("menu open_settings error: {err}"));
+                }
+            });
         }
         MENU_PAUSE => {
             toggle_bool_setting(app, |s| s.paused = !s.paused);
@@ -206,7 +245,11 @@ pub fn handle_menu_action(app: &AppHandle, id: &str) {
             toggle_bool_setting(app, |s| s.click_through = !s.click_through);
         }
         MENU_RESET => {
-            let _ = reset_pet_position(app);
+            if let Err(err) = reset_pet_position(app) {
+                app.state::<AppState>()
+                    .diag
+                    .log(&format!("menu reset_position error: {err}"));
+            }
         }
         MENU_QUIT => {
             let state = app.state::<AppState>();
@@ -316,41 +359,99 @@ pub fn emit_panel_status(app: &AppHandle) {
 }
 
 pub fn open_or_focus_settings_window(app: &AppHandle) -> tauri::Result<()> {
+    let diag = &app.state::<AppState>().diag;
+
+    if let Some(win) = app.get_webview_window(SETTINGS_WINDOW_LABEL) {
+        if let Err(err) = win.unminimize() {
+            diag.log(&format!("settings window unminimize error: {err}"));
+        }
+        if let Err(err) = win.show() {
+            diag.log(&format!("settings window show error: {err}"));
+            return Err(err);
+        }
+        if let Err(err) = win.set_focus() {
+            diag.log(&format!("settings window focus error: {err}"));
+            return Err(err);
+        }
+        emit_panel_status(app);
+        diag.log("settings window focused (existing)");
+        return Ok(());
+    }
+
+    let Some(_creating_guard) = SettingsCreatingGuard::try_acquire() else {
+        diag.log("settings window creation already in progress");
+        return Ok(());
+    };
+
+    // Re-check after acquiring creation guard in case another task finished creating it.
     if let Some(win) = app.get_webview_window(SETTINGS_WINDOW_LABEL) {
         let _ = win.unminimize();
         win.show()?;
         win.set_focus()?;
         emit_panel_status(app);
+        diag.log("settings window focused (after guard)");
         return Ok(());
     }
 
-    let win = WebviewWindowBuilder::new(
+    diag.log(&format!(
+        "settings window creating ({}x{})",
+        SETTINGS_WIDTH as i32, SETTINGS_HEIGHT as i32
+    ));
+
+    let win = match WebviewWindowBuilder::new(
         app,
         SETTINGS_WINDOW_LABEL,
         WebviewUrl::App("settings.html".into()),
     )
-    .title("Clack Clack 设置")
+    .title("Dorami Pet 设置")
     .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
     .min_inner_size(SETTINGS_MIN_WIDTH, SETTINGS_MIN_HEIGHT)
     .resizable(true)
     .decorations(true)
     .skip_taskbar(false)
     .center()
-    .build()?;
+    .visible(true)
+    .focused(true)
+    .build()
+    {
+        Ok(win) => win,
+        Err(err) => {
+            diag.log(&format!("settings window build failed: {err}"));
+            return Err(err);
+        }
+    };
 
     let app_for_close = app.clone();
     let win_for_close = win.clone();
     win.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
-            let _ = win_for_close.hide();
+            if let Err(err) = win_for_close.hide() {
+                app_for_close
+                    .state::<AppState>()
+                    .diag
+                    .log(&format!("settings window hide on close error: {err}"));
+            } else {
+                app_for_close
+                    .state::<AppState>()
+                    .diag
+                    .log("settings window hidden on CloseRequested");
+            }
             emit_panel_status(&app_for_close);
         }
     });
 
-    let _ = win.show();
-    let _ = win.set_focus();
+    if let Err(err) = win.show() {
+        diag.log(&format!("settings window initial show error: {err}"));
+    }
+    if let Err(err) = win.set_focus() {
+        diag.log(&format!("settings window initial focus error: {err}"));
+    }
     emit_panel_status(app);
+    diag.log(&format!(
+        "settings window created ({}x{})",
+        SETTINGS_WIDTH as i32, SETTINGS_HEIGHT as i32
+    ));
 
     Ok(())
 }

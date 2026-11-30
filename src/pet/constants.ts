@@ -1,6 +1,6 @@
 import type { BreedKey, BreedPalette, Point2D, Side } from "./types";
 
-// §A.1 - A.2 Stage & Coordinate Constants
+// Stage & Coordinate Constants
 export const STAGE_WIDTH = 564;
 export const STAGE_HEIGHT = 480;
 export const ANCHOR_X = 230;
@@ -9,9 +9,11 @@ export const BASE_SCALE = 0.84;
 export const MAX_DPR = 2.5;
 export const MIN_USER_SCALE = 0.4;
 export const MAX_USER_SCALE = 1.4;
-export const DEFAULT_BREED: BreedKey = "huangzongzi";
+export const MIN_BUBBLE_SCALE = 0.5;
+export const MAX_BUBBLE_SCALE = 2.0;
+export const DEFAULT_BREED: BreedKey = "tangerine";
 
-// §A.3 Desk Perspective Projection Constants
+// Desk Perspective Projection Constants
 export const DESK_RECT = { x: 112, y: 331, width: 288, height: 68 } as const;
 export const DESK_VANISH_X = DESK_RECT.x + DESK_RECT.width / 2; // 256
 export const DESK_FRONT_Y = DESK_RECT.y + DESK_RECT.height; // 399
@@ -20,7 +22,7 @@ export const DESK_Y_SCALE = 0.68;
 export const DESK_TOP_Y = 340;
 export const KEYBOARD_THICKNESS = 8;
 
-// §D.2 - D.3 Rest & Bounds Constants
+// Rest & Bounds Constants
 export const PAW_REST: Record<Side, Point2D> = {
   left: { x: 211, y: 324 },
   right: { x: 249, y: 325 },
@@ -48,7 +50,7 @@ export const BUBBLE_WHEEL_TTL_MS = 1000;
 export const BUBBLE_KEY_TTL_MS = 1150;
 export const BUBBLE_MAX_COUNT = 7;
 
-// §B.1 Tabby & Breed Color Constants
+// Tabby & Breed Color Constants
 export const TABBY_CREAM = "#fff4df";
 export const TABBY_STRIPE = "#aa632f";
 export const TABBY_FUR = "#d79754";
@@ -83,8 +85,8 @@ export const BREEDS: Record<BreedKey, BreedPalette> = {
     puffCheek: "#eedcca",
     armGlowRgb: [104, 84, 68],
   },
-  huangzongzi: {
-    id: "huangzongzi",
+  tangerine: {
+    id: "tangerine",
     fur: TABBY_FUR,
     edge: "#8c603d",
     iris: "#b7be73",
@@ -98,7 +100,7 @@ export const BREEDS: Record<BreedKey, BreedPalette> = {
 };
 
 export function normalizeBreed(raw: string | undefined | null): BreedKey {
-  if (raw === "black" || raw === "siamese" || raw === "huangzongzi") {
+  if (raw === "black" || raw === "siamese" || raw === "tangerine") {
     return raw;
   }
   return DEFAULT_BREED;
@@ -154,7 +156,7 @@ export function lerpColor(hexA: string, hexB: string, t: number): string {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-// §B.4 Midpoint cubic Bezier subdivision (`he`)
+// Midpoint cubic Bezier subdivision
 export function subdivideCubic(
   p0: Point2D,
   p1: Point2D,
@@ -180,7 +182,7 @@ export function subdivideCubic(
   ];
 }
 
-// §B.7 Rounded polygon helper (`rt`)
+// Rounded polygon helper
 export function buildRoundedPolygon(pts: readonly Point2D[], radius: number): Path2D {
   const path = new Path2D();
   const n = pts.length;

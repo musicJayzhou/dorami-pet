@@ -15,6 +15,7 @@ export interface DemoQueryConfig {
   enabled: boolean;
   breed?: BreedKey;
   scale?: number;
+  bubbleScale?: number;
   script?: "idle" | "typing" | "mouse" | "handover" | "paused" | "privacy" | "sleep";
   autoplay: boolean;
   handoverFrom?: BreedKey;
@@ -41,6 +42,7 @@ export function parseDemoQuery(search: string, forceDemo: boolean): DemoQueryCon
   const breedRaw = params.get("breed");
   const fromRaw = params.get("from");
   const scaleRaw = params.get("scale");
+  const bubbleScaleRaw = params.get("bubbleScale");
   const scriptRaw = params.get("script") ?? params.get("mode");
   const tRaw = params.get("t");
 
@@ -61,6 +63,10 @@ export function parseDemoQuery(search: string, forceDemo: boolean): DemoQueryCon
     scale:
       scaleRaw !== null && Number.isFinite(Number(scaleRaw))
         ? clamp(Number(scaleRaw), 0.4, 1.4)
+        : undefined,
+    bubbleScale:
+      bubbleScaleRaw !== null && Number.isFinite(Number(bubbleScaleRaw))
+        ? clamp(Number(bubbleScaleRaw), 0.5, 2.0)
         : undefined,
     script:
       scriptRaw && validScripts.has(scriptRaw)
@@ -113,6 +119,7 @@ export class DemoDriver {
     const patch: Partial<Settings> = {};
     if (this.config.breed) patch.breed = this.config.breed;
     if (this.config.scale !== undefined) patch.scale = this.config.scale;
+    if (this.config.bubbleScale !== undefined) patch.bubbleScale = this.config.bubbleScale;
     if (this.config.paused !== undefined) patch.paused = this.config.paused;
     if (this.config.privacyMode !== undefined) patch.privacyMode = this.config.privacyMode;
     if (this.config.reducedMotion !== undefined) patch.reducedMotion = this.config.reducedMotion;
@@ -140,7 +147,7 @@ export class DemoDriver {
       const target = this.config.breed ?? normalizeBreed(this.cb.getSettings().breed);
       const from: BreedKey =
         this.config.handoverFrom ??
-        (target === "huangzongzi" ? "black" : "huangzongzi");
+        (target === "tangerine" ? "black" : "tangerine");
       this.cb.triggerHandover(from, target, this.config.handoverAtMs ?? 3200);
     } else if (this.config.script === "sleep") {
       this.cb.forceSleep();

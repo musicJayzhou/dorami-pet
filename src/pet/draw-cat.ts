@@ -24,7 +24,7 @@ import {
 } from "./projection";
 import type { BreedPalette, Point2D, PoseState, Side } from "./types";
 
-// §B.3 Cubic Bezier point sampler for tabby tail rings (`je`)
+// Cubic Bezier point sampler for tabby tail rings
 function evalCubic(
   p0: Point2D,
   p1: Point2D,
@@ -68,7 +68,7 @@ export function strokeCubicBand(
   ctx.restore();
 }
 
-// §B.3 Seated tail with base-to-tip taper and uplifted tip angle (`es`)
+// Seated tail with base-to-tip taper and uplifted tip angle
 function evalCubicTangent(
   p0: Point2D,
   p1: Point2D,
@@ -159,7 +159,7 @@ export function drawSeatedTail(
   ctx.fillStyle = breed.point ?? breed.fur;
   ctx.fill(tailPath);
 
-  // Huangzongzi tail rings + light tip cap clipped cleanly inside tapered silhouette
+  // Tabby tail rings + light tip cap clipped cleanly inside tapered silhouette
   if (breed.tabby) {
     ctx.save();
     ctx.clip(tailPath);
@@ -179,7 +179,7 @@ export function drawSeatedTail(
   ctx.restore();
 }
 
-// §B.4 Hind paw cubic segments (`Re`, `V`)
+// Hind paw cubic segments
 interface HindPawSpec {
   start: Point2D;
   p1: Point2D;
@@ -221,7 +221,7 @@ export function hindPawCubics(paw: HindPawSpec): Array<[Point2D, Point2D, Point2
   return [c1, c2, c3];
 }
 
-// §B.4 Huangzongzi chest bib & flank stripes (`tn`) — shared by seated (tSide=0) and handover (tSide∈[0,1])
+// Tabby chest bib & flank stripes — shared by seated (tSide=0) and handover (tSide∈[0,1])
 export function drawTabbyTorsoMarkings(
   ctx: CanvasRenderingContext2D,
   tSide: number,
@@ -286,7 +286,7 @@ export function drawTabbyTorsoMarkings(
   ctx.restore();
 }
 
-// §B.4 Seated torso & hind paws (`nn`)
+// Seated torso & hind paws
 export function drawSeatedTorso(
   ctx: CanvasRenderingContext2D,
   breed: BreedPalette,
@@ -370,7 +370,7 @@ export function drawSeatedTorso(
   ctx.stroke(torso);
 }
 
-// §B.5 Tabby limb striped gradient (`le`) — shared by seated arms & standing legs
+// Tabby limb striped gradient — shared by seated arms & standing legs
 export function createTabbyLimbGradient(
   ctx: CanvasRenderingContext2D,
   x0: number,
@@ -401,7 +401,7 @@ export function createTabbyLimbGradient(
   return grad;
 }
 
-// §B.5 Seated forelimb & paw (`on` / `rn` / `os`)
+// Seated forelimb & paw
 export function drawArm(
   ctx: CanvasRenderingContext2D,
   breed: BreedPalette,
@@ -575,7 +575,7 @@ export interface HeadRenderParams {
   bodyMask?: Path2D | null;
 }
 
-// §B.6 Head, ears, markings, eyes, whiskers & duel cheek puff (`sn` / `ns` / `ts`)
+// Head, ears, markings, eyes, whiskers & duel cheek puff
 export function drawHead(
   ctx: CanvasRenderingContext2D,
   breed: BreedPalette,
@@ -736,7 +736,7 @@ export function drawHead(
       ctx.fill(earFill);
     }
   } else if (breed.tabby) {
-    // Huangzongzi face mapping (`map`)
+    // Tabby face mask mapping
     const mapFace = (v: number, E: number, R: number): [number, number] =>
       mix2(project(v, E, R), [17 + v * 0.65 + R * 0.45, E * 0.91 + 7]);
 

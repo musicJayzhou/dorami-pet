@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "black",
+  "name": "黑猫",
+  "family": "feline",
+  "description": "经典纯黑短毛猫（内置角色包），亮黄绿虹膜与爪尖浅灰高光描边。",
+  "aliases": [],
+  "builtin": true,
+  "source": "builtin",
+  "proportions": {
+    "headToBodyRatio": 1.0,
+    "headWidth": 1.0,
+    "headHeight": 1.0,
+    "bodyLength": 1.0,
+    "chestWidth": 1.0,
+    "bodyHeight": 1.0,
+    "legLength": 1.0,
+    "pawScale": 1.0,
+    "earLength": 1.0,
+    "earWidth": 1.0,
+    "tailLength": 1.0,
+    "tailThickness": 1.0,
+    "eyeScale": 1.0
+  },
+  "features": {
+    "ears": "pointed",
+    "muzzle": "cat",
+    "tail": "tapered",
+    "coatLength": "short",
+    "eyes": "round",
+    "pupil": "slit",
+    "whiskers": 3,
+    "wings": "none",
+    "showNose": false,
+    "showInnerEar": false,
+    "eyeHighlight": false,
+    "bristle": 1.0
+  },
+  "palette": {
+    "body": "#19171b",
+    "belly": "#19171b",
+    "pattern": "#19171b",
+    "eye": "#e5f672",
+    "innerEar": "#2a262e",
+    "nose": "#2a262e",
+    "secondaryBody": null,
+    "flankPattern": null,
+    "limbPattern": null,
+    "tailTip": null,
+    "outline": "#333036",
+    "pupil": "#151518",
+    "whisker": "#b4aead",
+    "outerWhisker": "#676269",
+    "puffCheek": "#ded4c4",
+    "pawTipOutline": "#eeece6",
+    "armGlow": "#eae8e3"
+  },
+  "pattern": {
+    "type": "solid",
+    "density": 0.0,
+    "stripeWidth": 0.5,
+    "regions": [],
+    "patches": []
+  },
+  "audio": {
+    "file": null,
+    "trimStartSec": 0.0,
+    "label": "内置默认对峙音"
+  }
+}

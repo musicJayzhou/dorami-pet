@@ -1,16 +1,16 @@
 [package]
-name = "clack-clack-rewrite"
+name = "dorami-pet"
 version = "0.1.0"
-description = "Clean-room desktop input companion"
+description = "Interactive desktop pet that reacts to keyboard and mouse input"
 authors = ["zhenp"]
 edition = "2021"
 
 [lib]
-name = "clack_clack_rewrite_lib"
+name = "dorami_pet_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "clack-clack-rewrite"
+name = "dorami-pet"
 path = "src/main.rs"
 
 [build-dependencies]

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "id": "huangzongzi",
+  "name": "黄粽子",
+  "family": "feline",
+  "description": "经典橘白虎斑猫（内置角色包），带额头四道虎斑、颊纹、奶油胸腹围兜、白袜与环纹尾。",
+  "aliases": ["tangerine"],
+  "builtin": true,
+  "source": "builtin",
+  "proportions": {
+    "headToBodyRatio": 1.0,
+    "headWidth": 1.0,
+    "headHeight": 1.0,
+    "bodyLength": 1.0,
+    "chestWidth": 1.0,
+    "bodyHeight": 1.0,
+    "legLength": 1.0,
+    "pawScale": 1.0,
+    "earLength": 1.0,
+    "earWidth": 1.0,
+    "tailLength": 1.0,
+    "tailThickness": 1.0,
+    "eyeScale": 1.0
+  },
+  "features": {
+    "ears": "pointed",
+    "muzzle": "cat",
+    "tail": "tapered",
+    "coatLength": "short",
+    "eyes": "round",
+    "pupil": "slit",
+    "whiskers": 3,
+    "wings": "none",
+    "showNose": true,
+    "showInnerEar": true,
+    "eyeHighlight": false,
+    "bristle": 1.0
+  },
+  "palette": {
+    "body": "#d79754",
+    "belly": "#fff4df",
+    "pattern": "#aa632f",
+    "eye": "#b7be73",
+    "innerEar": "#e9ac83",
+    "nose": "#af6d57",
+    "secondaryBody": null,
+    "flankPattern": "#bf8046",
+    "limbPattern": "#bf7c40",
+    "tailTip": "#efc394",
+    "outline": "#8c603d",
+    "pupil": "#151518",
+    "whisker": "#fff5df",
+    "outerWhisker": "#f2e4cd",
+    "puffCheek": "#ded4c4",
+    "pawTipOutline": "#8c603d",
+    "armGlow": "#8e603e"
+  },
+  "pattern": {
+    "type": "tabby",
+    "density": 0.6,
+    "stripeWidth": 0.5,
+    "regions": [
+      "forehead",
+      "cheeks",
+      "muzzle",
+      "chest",
+      "belly",
+      "back",
+      "limbs",
+      "paws",
+      "tail"
+    ],
+    "patches": []
+  },
+  "audio": {
+    "file": null,
+    "trimStartSec": 0.0,
+    "label": "内置默认对峙音"
+  }
+}

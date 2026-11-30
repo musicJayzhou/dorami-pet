@@ -9,7 +9,7 @@ import { KEYCAPS } from "./keymap";
 import { projectDesk, projectQuad, unprojectDesk } from "./projection";
 import type { Point2D, PoseState } from "./types";
 
-// Precomputed static keyboard chassis paths (§B.7.1)
+// Precomputed static keyboard chassis paths
 const KB_TOP_PTS = projectQuad(
   DESK_RECT.x,
   DESK_RECT.y,
@@ -125,7 +125,7 @@ const KEYCAP_CACHE: readonly KeycapGeometryCache[] = KEYCAPS.map((k) => {
   };
 });
 
-// §B.7.1 Keyboard & 64 keycaps renderer (`Zn`)
+// Keyboard & 64 keycaps renderer
 export function drawKeyboard(
   ctx: CanvasRenderingContext2D,
   pose: PoseState,
@@ -177,7 +177,7 @@ export function drawKeyboard(
     ctx.fillStyle = topColor;
     ctx.fill(active ? key.dnTop : key.upTop);
 
-    // §E.1 Keycap surface legends (`showKeyLabels`) — rendered even in privacy/paused
+    // Keycap surface legends (`showKeyLabels`) — rendered even in privacy/paused
     if (showKeyLabels && key.label) {
       const h = active ? key.dnCenter : key.upCenter;
       const u = active ? key.dnU : key.upU;
@@ -197,7 +197,7 @@ export function drawKeyboard(
   }
 }
 
-// §B.7.2 Mouse peripheral renderer (`jn`)
+// Mouse peripheral renderer
 export function drawMouse(
   ctx: CanvasRenderingContext2D,
   pose: PoseState,

@@ -2,13 +2,17 @@ import type { Settings } from "../../shared/types";
 import {
   ANCHOR_X,
   ANCHOR_Y,
+  BASE_SCALE,
   BREEDS,
   BUBBLE_KEY_TTL_MS,
   BUBBLE_WHEEL_TTL_MS,
+  MAX_BUBBLE_SCALE,
   MAX_DPR,
+  MIN_BUBBLE_SCALE,
   STAGE_HEIGHT,
   STAGE_WIDTH,
   buildRoundedRect,
+  clamp,
   normalizeBreed,
 } from "./constants";
 import {
@@ -21,10 +25,10 @@ import { drawHandoverCat } from "./draw-handover";
 import { drawKeyboard, drawMouse } from "./draw-peripherals";
 import { blendSeatedPose } from "./handover";
 import { isWheelCode } from "./keymap";
-import { effectiveScale } from "./projection";
+import { effectiveScale, sceneToStage } from "./projection";
 import type { HandoverCatState, HandoverFrame, PoseState } from "./types";
 
-// §B.2 Ground shadow radial ellipse (`ws.shadow`)
+// Ground shadow radial ellipse
 function drawGroundShadow(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -46,15 +50,28 @@ function drawGroundShadow(
   ctx.restore();
 }
 
-// §E.3 Floating key/mouse bubbles (`ws.drawBubbles`)
+// Floating key/mouse bubbles drawn in logical stage coordinates after `ctx.restore()`,
+// scaled solely by `bubbleScale` (0.5–2.0) and never multiplied by pet `scale`.
 function drawBubbles(
   ctx: CanvasRenderingContext2D,
   pose: PoseState,
+  userScale: number,
+  rawBubbleScale: number,
   nowMs: number,
 ): void {
   if (pose.bubbles.length === 0) return;
 
+  const bubbleScale =
+    typeof rawBubbleScale === "number" && Number.isFinite(rawBubbleScale)
+      ? clamp(rawBubbleScale, MIN_BUBBLE_SCALE, MAX_BUBBLE_SCALE)
+      : 1;
+  const baseH = 25;
+  const shadowOffsetY = 3;
+  const strokeHalf = 0.75;
+
   ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
   ctx.font = "600 14px -apple-system, 'Segoe UI', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -66,21 +83,44 @@ function drawBubbles(
     const alpha = Math.min(1, t * 10) * Math.min(1, (lifeSec - t) * 3);
     if (alpha <= 0.005) continue;
 
-    const x = bubble.x + Math.sin(bubble.id * 2.4) * t * 9;
-    const y = bubble.y - 65 * t;
+    // Measure base pill size at 1.0x (even width avoids half-pixel shifts under uniform scale)
     const textW = ctx.measureText(bubble.text).width;
-    const w = Math.max(28, textW + 18);
-    const h = 25;
+    const rawW = Math.max(28, Math.round(textW + 18));
+    const baseW = rawW % 2 === 1 ? rawW + 1 : rawW;
+    const baseHalfW = baseW * 0.5;
+
+    // Anchor bubble bottom-center above the scaled keycap / paw / mouse in stage space.
+    // Anchor point depends only on `userScale`, not on `bubbleScale`.
+    const anchor = sceneToStage({ x: bubble.x, y: bubble.y + baseH }, userScale);
+    const driftX = Math.sin(bubble.id * 2.4) * t * 9 * BASE_SCALE;
+    const driftY = -65 * BASE_SCALE * t;
+
+    const scaledHalfW = (baseHalfW + strokeHalf) * bubbleScale;
+    const scaledTopH = (baseH + strokeHalf) * bubbleScale;
+    const scaledBottomH = shadowOffsetY * bubbleScale;
+
+    const ax = clamp(
+      Math.round(anchor.x + driftX),
+      Math.ceil(scaledHalfW) + 4,
+      STAGE_WIDTH - Math.ceil(scaledHalfW) - 4,
+    );
+    const ay = clamp(
+      Math.round(anchor.y + driftY),
+      Math.ceil(scaledTopH) + 4,
+      STAGE_HEIGHT - Math.ceil(scaledBottomH) - 4,
+    );
 
     ctx.save();
     ctx.globalAlpha = alpha;
+    ctx.translate(ax, ay);
+    ctx.scale(bubbleScale, bubbleScale);
 
     // 3px drop pill shadow `#595459`
     ctx.fillStyle = "#595459";
-    ctx.fill(buildRoundedRect(x - w * 0.5, y + 3, w, h, 8));
+    ctx.fill(buildRoundedRect(-baseHalfW, -baseH + shadowOffsetY, baseW, baseH, 8));
 
     // Pill body `#fffdf6` + border `#b0aaab`
-    const body = buildRoundedRect(x - w * 0.5, y, w, h, 8);
+    const body = buildRoundedRect(-baseHalfW, -baseH, baseW, baseH, 8);
     ctx.fillStyle = "#fffdf6";
     ctx.fill(body);
     ctx.strokeStyle = "#b0aaab";
@@ -89,7 +129,7 @@ function drawBubbles(
 
     // Label `#302d32`
     ctx.fillStyle = "#302d32";
-    ctx.fillText(bubble.text, x, y + 12);
+    ctx.fillText(bubble.text, 0, -baseH + 12.5);
 
     ctx.restore();
   }
@@ -97,7 +137,7 @@ function drawBubbles(
   ctx.restore();
 }
 
-// §C.4.6 Floating sleep "z z" marks (`ws.drawSleep`)
+// Floating sleep "z z" marks
 function drawSleepMarks(
   ctx: CanvasRenderingContext2D,
   timeSec: number,
@@ -142,7 +182,7 @@ export class PetCanvasRenderer {
     this.diagnosticText = text;
   }
 
-  // §A.1 Backing store sync with DPR clamped to 2.5
+  // Backing store sync with DPR clamped to 2.5
   resize(): { width: number; height: number; dpr: number } {
     this.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
     const width = Math.round(STAGE_WIDTH * this.dpr);
@@ -158,7 +198,7 @@ export class PetCanvasRenderer {
     return { width, height, dpr: this.dpr };
   }
 
-  // §A.2 & §A.5 Exact per-frame transform stack and Z-order
+  // Per-frame transform stack and Z-order
   draw(
     pose: PoseState,
     settings: Settings,
@@ -268,7 +308,14 @@ export class PetCanvasRenderer {
       drawSeatedHead(ctx, seatedBreed, seatedPose);
     }
 
-    // Layer 7: Floating key bubbles
+    // Layer 7: Sleep "z z" (scaled with cat)
+    if (!inHandover && pose.sleeping) {
+      drawSleepMarks(ctx, pose.timeSec, settings.reducedMotion);
+    }
+
+    ctx.restore();
+
+    // Layer 8: Floating key/mouse bubbles (scaled solely by `bubbleScale` in logical stage space)
     if (
       !inHandover &&
       settings.showKeyBubbles &&
@@ -276,17 +323,10 @@ export class PetCanvasRenderer {
       !pose.systemPrivacy &&
       !pose.paused
     ) {
-      drawBubbles(ctx, pose, nowMs);
+      drawBubbles(ctx, pose, settings.scale, settings.bubbleScale, nowMs);
     }
 
-    // Layer 8: Sleep "z z"
-    if (!inHandover && pose.sleeping) {
-      drawSleepMarks(ctx, pose.timeSec, settings.reducedMotion);
-    }
-
-    ctx.restore();
-
-    // §A.1 Optional Tauri window-bounds diagnostic text in physical pixel space
+    // Optional Tauri window-bounds diagnostic text in physical pixel space
     if (this.diagnosticText) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);

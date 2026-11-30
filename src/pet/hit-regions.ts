@@ -31,7 +31,7 @@ export interface EarGeometry {
   point: (r: number, l: number, h?: number) => [number, number];
 }
 
-// §B.6.1 Ear geometry helper (`Qt`) — shared between head renderer and hit regions
+// Ear geometry helper — shared between head renderer and hit regions
 export function computeEarGeometry(
   project: (x: number, y: number, z: number) => [number, number],
   side: -1 | 1,
@@ -99,7 +99,7 @@ function rotatePoint(pt: readonly [number, number], angle: number): Point2D {
   };
 }
 
-// §G.1 Ear bounding ellipses (`Ht`)
+// Ear bounding ellipses
 function buildEarEllipses(pose: PoseState): [HitEllipse, HitEllipse] {
   const off = headOffset(pose);
   const roll = headRoll(pose);
@@ -127,7 +127,7 @@ function buildEarEllipses(pose: PoseState): [HitEllipse, HitEllipse] {
   return [makeEar(-1, pose.earLeft), makeEar(1, pose.earRight)];
 }
 
-// §G.1 Seated cat 9 ellipses (`re`)
+// Seated cat 9 bounding ellipses
 export function buildSeatedCatEllipses(pose: PoseState): HitEllipse[] {
   const off = headOffset(pose);
   const head: HitEllipse = {
@@ -165,7 +165,7 @@ export function buildSeatedCatEllipses(pose: PoseState): HitEllipse[] {
   return [head, ...trunkEllipses, earL, earR, ...tailEllipses];
 }
 
-// §G.2 Petting normalized ellipse hit test (`Ce` / `Kn`)
+// Petting normalized ellipse hit test
 export function isPointOnCat(pt: Point2D, pose: PoseState): boolean {
   const ellipses = buildSeatedCatEllipses(pose);
   for (const e of ellipses) {
@@ -179,7 +179,7 @@ export function isPointOnCat(pt: Point2D, pose: PoseState): boolean {
   return false;
 }
 
-// §G.1 Keyboard 6 perspective strip rects (`_n`)
+// Keyboard 6 perspective strip rects
 const KEYBOARD_HIT_RECTS: readonly HitRect[] = (() => {
   const strips = 6;
   const bandH = DESK_RECT.height / strips;
@@ -235,7 +235,7 @@ function clipEllipseHorizontally(
   };
 }
 
-// §G.1 Dynamic standing/walking cat ellipses during handover (`vs`)
+// Dynamic standing/walking cat ellipses during handover
 function buildStandingCatEllipses(
   cat: HandoverCatState,
   leftEdge: number,
@@ -337,7 +337,7 @@ export function projectHitRegionsToStage(
   });
 }
 
-// §G.2 14-dimensional quantized pose signature (`mn`)
+// 14-dimensional quantized pose signature
 function q3(v: number): number {
   return Math.round(v / 3) * 3;
 }
@@ -363,7 +363,7 @@ export function computePoseSignature(pose: PoseState): string {
   ].join(",");
 }
 
-// §G.2 Single-slot coalescing + JSON diff dedup pusher (`wn`)
+// Single-slot coalescing + JSON diff dedup pusher
 export class HitRegionSyncer {
   private lastSig = "";
   private lastJson = "";

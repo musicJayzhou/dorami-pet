@@ -13,7 +13,7 @@ import type {
   PoseState,
 } from "./types";
 
-// §I.2 Handover total duration & timeline milestones (ms)
+// Handover total duration & timeline milestones (ms)
 export const HANDOVER_DURATION_MS = 10_580;
 export const HANDOVER_APPROACH_END = 1550;
 export const HANDOVER_BRACE_END = 2420;
@@ -30,7 +30,7 @@ interface ActiveHandover {
   startMs: number;
 }
 
-// §I.2 Stage 5 exit ease-in + linear cruise curve C(u)
+// Stage 5 exit ease-in + linear cruise curve C(u)
 function exitCurve(u: number): number {
   return (u < 0.16 ? (u * u) / 0.32 : u - 0.08) / 0.92;
 }
@@ -56,7 +56,7 @@ export class HandoverController {
     return this.currentFrame;
   }
 
-  // §I.1 Set breed with animation branch / serial queue / instant fallback
+  // Set breed with animation branch / serial queue / instant fallback
   setBreed(
     nextRaw: string,
     nowMs: number,
@@ -100,7 +100,7 @@ export class HandoverController {
     this.active = { from, to, startMs };
   }
 
-  // §I.1 Interrupt on hide / pause / reducedMotion / disabled
+  // Interrupt on hide / pause / reducedMotion / disabled
   interrupt(): void {
     this.active = null;
     this.currentFrame = null;
@@ -133,7 +133,7 @@ export class HandoverController {
 
     let elapsed = Math.max(0, nowMs - this.active.startMs);
     if (elapsed >= HANDOVER_DURATION_MS) {
-      // §I.1 Serial queue if breed changed again mid-handover
+      // Serial queue if breed changed again mid-handover
       if (this.chosenBreed !== this.active.to) {
         this.active = {
           from: this.active.to,
@@ -152,13 +152,13 @@ export class HandoverController {
     return this.currentFrame;
   }
 
-  // §I.2 Complete 10,580 ms 9-stage evaluation
+  // Complete 10,580 ms 9-stage evaluation
   private evaluate(
     play: ActiveHandover,
     t: number,
     userScale: number,
   ): HandoverFrame {
-    // §I.1 Scale-adaptive entry/exit edges (`Ae`)
+    // Scale-adaptive entry/exit edges
     const leftEdge = Math.max(-52, stageToScene({ x: 4, y: 0 }, userScale).x);
     const rightEdge = Math.min(518, stageToScene({ x: 558, y: 0 }, userScale).x);
     const b = Math.max(0, stageToScene({ x: 5, y: 0 }, userScale).x - 4);
@@ -394,7 +394,7 @@ export class HandoverController {
   }
 }
 
-// §I.2 Stage 9 (`ln`): blend seated handover cat into live PoseState
+// Stage 9: blend seated handover cat into live PoseState
 export function blendSeatedPose(cat: HandoverCatState, live: PoseState): PoseState {
   const w = cat.working;
   const idleYaw = cat.look * 0.44;

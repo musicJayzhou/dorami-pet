@@ -25,7 +25,7 @@ export function drawPlaceholderPet(
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
 
-  // Clean-room M0 placeholder rectangle representing the pet stage bounds.
+  // Placeholder rectangle representing the pet stage bounds.
   const boxW = 220;
   const boxH = 140;
   const x = Math.round((cssWidth - boxW) / 2);
@@ -42,7 +42,7 @@ export function drawPlaceholderPet(
   ctx.fillStyle = "#f8fafc";
   ctx.font = "600 15px 'Segoe UI', system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Clack Clack (M0)", cssWidth / 2, y + 36);
+  ctx.fillText("Dorami Pet", cssWidth / 2, y + 36);
 
   ctx.fillStyle = "#94a3b8";
   ctx.font = "12px 'Segoe UI', system-ui, sans-serif";

@@ -14,7 +14,7 @@ import {
 } from "./constants";
 import type { Point2D, PoseState, Side } from "./types";
 
-// §A.2 Stage CSS <-> Scene logical coordinate conversions
+// Stage CSS <-> Scene logical coordinate conversions
 export function effectiveScale(userScale: number): number {
   return clamp(userScale || 1, 0.4, 1.4) * BASE_SCALE;
 }
@@ -35,7 +35,7 @@ export function stageToScene(p: Point2D, userScale: number): Point2D {
   };
 }
 
-// §A.3 Desk perspective projection (`Z`, `In`, `dt`)
+// Desk perspective projection helpers
 export function projectDesk(x: number, y: number, z = 0): Point2D {
   const s = DESK_FOCAL / (923 - y);
   return {
@@ -66,7 +66,7 @@ export function projectQuad(
   ];
 }
 
-// §A.4 Spine deformation weight (`Mt`), head translation (`Pt`), head roll (`ae`)
+// Spine deformation weight, head translation, and head roll
 export function spineWeight(y: number): number {
   const e = clamp((312 - y) / 186, 0, 1);
   return e * (0.8 + 0.2 * e);
@@ -94,7 +94,7 @@ export interface HeadProjector {
   crownControl: [number, number];
 }
 
-// §A.4 Pseudo-3D head projector (`Oe`)
+// Pseudo-3D head projector
 export function createHeadProjector(yaw: number, pitch: number): HeadProjector {
   const cy = Math.cos(yaw);
   const sy = Math.sin(yaw);
@@ -124,7 +124,7 @@ export function createHeadProjector(yaw: number, pitch: number): HeadProjector {
   };
 }
 
-// §B.5 Shoulder anchor (`Je`)
+// Shoulder anchor
 export function shoulderAnchor(pose: PoseState, side: Side): Point2D {
   const m = spineWeight(211);
   return {
@@ -133,7 +133,7 @@ export function shoulderAnchor(pose: PoseState, side: Side): Point2D {
   };
 }
 
-// §D.2 Paw hover / rest target (`ke`)
+// Paw hover / rest target
 export function pawHoverTarget(pose: PoseState, side: Side): Point2D {
   const rest = PAW_REST[side];
   const m = spineWeight(257);
@@ -144,7 +144,7 @@ export function pawHoverTarget(pose: PoseState, side: Side): Point2D {
   return lerpPoint(rest, ready, pose.keyboardReady);
 }
 
-// §B.5 Elbow control point (`Ts`)
+// Elbow control point
 export function elbowControl(pose: PoseState, side: Side): {
   start: Point2D;
   ctrl: Point2D;

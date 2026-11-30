@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "siamese",
+  "name": "暹罗猫",
+  "family": "feline",
+  "description": "经典海豹重点色暹罗猫（内置角色包），奶油身躯、深褐面罩耳尾四肢与浅蓝虹膜。",
+  "aliases": [],
+  "builtin": true,
+  "source": "builtin",
+  "proportions": {
+    "headToBodyRatio": 1.0,
+    "headWidth": 1.0,
+    "headHeight": 1.0,
+    "bodyLength": 1.0,
+    "chestWidth": 1.0,
+    "bodyHeight": 1.0,
+    "legLength": 1.0,
+    "pawScale": 1.0,
+    "earLength": 1.0,
+    "earWidth": 1.0,
+    "tailLength": 1.0,
+    "tailThickness": 1.0,
+    "eyeScale": 1.0
+  },
+  "features": {
+    "ears": "pointed",
+    "muzzle": "cat",
+    "tail": "tapered",
+    "coatLength": "short",
+    "eyes": "round",
+    "pupil": "slit",
+    "whiskers": 3,
+    "wings": "none",
+    "showNose": true,
+    "showInnerEar": false,
+    "eyeHighlight": false,
+    "bristle": 1.0
+  },
+  "palette": {
+    "body": "#eee2cf",
+    "belly": "#eee2cf",
+    "pattern": "#3d2c22",
+    "eye": "#69d1ff",
+    "innerEar": "#3d2c22",
+    "nose": "#f6e9d8",
+    "secondaryBody": "#846b58",
+    "flankPattern": null,
+    "limbPattern": null,
+    "tailTip": "#3d2c22",
+    "outline": "#6c594a",
+    "pupil": "#151518",
+    "whisker": "#675044",
+    "outerWhisker": "#676269",
+    "puffCheek": "#eedcca",
+    "pawTipOutline": "#6c594a",
+    "armGlow": "#685444"
+  },
+  "pattern": {
+    "type": "pointed",
+    "density": 0.7,
+    "stripeWidth": 0.5,
+    "regions": [
+      "forehead",
+      "muzzle",
+      "ears",
+      "limbs",
+      "paws",
+      "tail"
+    ],
+    "patches": []
+  },
+  "audio": {
+    "file": null,
+    "trimStartSec": 0.0,
+    "label": "内置默认对峙音"
+  }
+}

@@ -123,7 +123,7 @@ pub fn run() {
 
             app.state::<AppState>()
                 .diag
-                .log("application setup complete (M6)");
+                .log("application setup complete");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -144,11 +144,12 @@ pub fn run() {
             ipc::list_running_apps,
             ipc::pick_fullscreen_app,
             ipc::show_pet_menu,
+            ipc::open_settings,
             ipc::quit_app,
             ipc::diag_note,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Clack Clack");
+        .expect("error while building Dorami Pet");
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {

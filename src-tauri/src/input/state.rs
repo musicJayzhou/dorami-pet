@@ -1,6 +1,6 @@
 //! Platform-independent input state machine, ring buffer, privacy masking, and coordinate transform.
 //!
-//! ## Cursor Coordinate Convention (verified against `spec-core.md` & Clack Clack 0.2.35 CDP runtime)
+//! ## Cursor Coordinate Convention
 //! - **Origin `(0, 0)`**: Top-left corner of the main pet window's client/inner area (`inner_position()`).
 //! - **Units**: CSS pixels (logical pixels), computed as:
 //!   `cursor.x = (screen_physical_x - window_inner_physical_x) / scale_factor`
@@ -8,15 +8,14 @@
 //! - **Negative & `.5` values**: When the pointer is left of or above the pet window, coordinates are
 //!   negative (e.g. `-930.0`, `-1195.5`). Under 200% DPI scaling (`scale_factor = 2.0`), odd physical
 //!   pixel offsets divide to `.5` CSS px.
-//! - **Invalid sentinel**: `(-10000.0, -10000.0)` when cursor is unavailable or masked by `systemPrivacy`
-//!   (matches `spec-core.md` §D.3 invalid-sample condition).
-//! - Full empirical evidence is recorded in `docs/input-coords.md`.
+//! - **Invalid sentinel**: `(-10000.0, -10000.0)` when cursor is unavailable or masked by `systemPrivacy`.
+//! - Full coordinate details are documented in `docs/input-coords.md`.
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Exact Windows permission notice required by `RUNTIME-FINDINGS.md` §3.
+/// Windows permission status notice shown in the settings UI.
 pub const WINDOWS_PERMISSION_MESSAGE: &str =
     "Windows 使用只读全局钩子；密码检测仅尽力识别原生输入框，游戏及高权限应用兼容性尚未验证。";
 
@@ -27,7 +26,7 @@ pub const MAX_PULSES: usize = 32;
 /// even after keys are released (enables anonymous typing animation in privacy mode).
 pub const TYPING_ACTIVE_WINDOW_MS: u64 = 350;
 
-/// Sentinel coordinate indicating no valid cursor sample (`spec-core.md` §D.3).
+/// Sentinel coordinate indicating no valid cursor sample.
 pub const INVALID_CURSOR: f64 = -10000.0;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -206,7 +205,7 @@ impl InputState {
 
     /// Record a keyboard key-down event.
     ///
-    /// Deduplicates OS auto-repeat (`spec-core.md` §D.2): a held key remains in `keys`
+    /// Deduplicates OS auto-repeat: a held key remains in `keys`
     /// and does NOT emit repeated pulses while held.
     pub fn on_key_down(&mut self, code: &str, now_ms: u64) -> bool {
         if self.paused || self.system_privacy {
@@ -454,7 +453,7 @@ mod tests {
         let c = st.cursor_css();
         assert_eq!(c, InputCursor { x: -930.0, y: 200.0 });
 
-        // Odd physical delta produces exact .5 CSS px (matches RUNTIME-FINDINGS.md §3).
+        // Odd physical delta produces exact .5 CSS px under 200% DPI scaling.
         st.on_mouse_move(749, 1408);
         let c2 = st.cursor_css();
         assert_eq!(c2, InputCursor { x: -1195.5, y: 105.5 });

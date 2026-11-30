@@ -1,6 +1,6 @@
-//! Win32 virtual-key / mouse normalization into W3C-style codes matching `spec-core.md` §E.2.
+//! Win32 virtual-key / mouse normalization into standard W3C-style codes.
 //!
-//! All 69 core codes (64 keyboard keys + 5 mouse/wheel events) match `spec-core.md` §E.2 verbatim,
+//! Covers all 69 core codes (64 keyboard keys + 5 mouse/wheel events),
 //! alongside standard fallback keys (`F1`–`F24`, navigation cluster, `Backquote`, numpad).
 
 pub const CODE_MOUSE_LEFT: &str = "MouseLeft";
@@ -118,7 +118,7 @@ pub fn vk_to_code(vk: u32, scan_code: u32, flags: u32) -> Option<&'static str> {
         0x27 => "ArrowRight",
         0x28 => "ArrowDown",
 
-        // Standard extra keys (spec-core §D.1 & §E.2 fallback)
+        // Standard extra keys (fallback set)
         0xC0 => "Backquote",
         0x2D => "Insert",
         0x2E => "Delete",
@@ -186,7 +186,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    /// Complete 64 keyboard codes + 5 mouse codes = 69 spec codes from `spec-core.md` §E.2.
+    /// Complete 64 keyboard codes + 5 mouse codes = 69 core input codes.
     const SPEC_64_KEYBOARD_CODES: [&str; 64] = [
         // Row 0 (14)
         "Escape",

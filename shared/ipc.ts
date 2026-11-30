@@ -30,7 +30,7 @@ declare global {
   }
 }
 
-const PREVIEW_BREED_KEY = "clack-clack.preview.breed";
+const PREVIEW_BREED_KEY = "dorami-pet.preview.breed";
 
 let previewSettings: Settings = loadPreviewSettings();
 const previewSettingsListeners = new Set<(settings: Settings) => void>();
@@ -39,7 +39,7 @@ function loadPreviewSettings(): Settings {
   const base: Settings = { ...DEFAULT_SETTINGS, fullscreenTargets: [] };
   try {
     const savedBreed = window.localStorage.getItem(PREVIEW_BREED_KEY);
-    if (savedBreed === "black" || savedBreed === "siamese" || savedBreed === "huangzongzi") {
+    if (savedBreed === "black" || savedBreed === "siamese" || savedBreed === "tangerine") {
       base.breed = savedBreed;
     }
   } catch {

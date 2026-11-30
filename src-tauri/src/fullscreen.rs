@@ -675,7 +675,7 @@ mod tests {
     }
 
     #[test]
-    fn running_app_serializes_spec_ui_h1_fields() {
+    fn running_app_serializes_expected_fields() {
         let app = RunningApp {
             id: "msedge.exe".to_string(),
             app_name: "Microsoft Edge".to_string(),
@@ -710,7 +710,7 @@ mod tests {
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
-        let title: Vec<u16> = OsStr::new("clack-fs-test")
+        let title: Vec<u16> = OsStr::new("dorami-fs-test")
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();

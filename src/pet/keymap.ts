@@ -12,7 +12,7 @@ interface RowSpecItem {
   ];
 }
 
-// §E.2 Full 64-key physical layout (rows 0..4 from y=384 up to y=338)
+// Full 64-key physical layout (rows 0..4 from y=384 up to y=338)
 const KEYBOARD_ROWS: Array<{ y: number; items: RowSpecItem[] }> = [
   {
     y: 384,
@@ -159,7 +159,7 @@ function buildKeys(): KeyDef[] {
     }
   });
 
-  // Sort by y ascending so distant rows paint before closer rows (§B.7)
+  // Sort by y ascending so distant rows paint before closer rows
   out.sort((a, b) => a.y - b.y || a.x - b.x);
   return out;
 }
@@ -177,7 +177,7 @@ const PROJECTED_KEY_POSITIONS: ReadonlyMap<string, ProjectedKeyPos> = new Map(
   }),
 );
 
-// §D.1 Projected key position lookup (`_t`)
+// Projected key position lookup
 export function getKeyPosition(code: string): ProjectedKeyPos | undefined {
   return PROJECTED_KEY_POSITIONS.get(code);
 }
@@ -217,7 +217,7 @@ const BUBBLE_SPECIALS: Record<string, string> = {
   WheelDown: "\u2193 \u6EDA\u52A8",
 };
 
-// §E.2 Bubble text mapping (`Hn`)
+// Bubble text mapping
 export function getBubbleText(code: string): string {
   if (code in BUBBLE_SPECIALS) {
     return BUBBLE_SPECIALS[code];

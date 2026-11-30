@@ -237,7 +237,7 @@ impl AppState {
     pub fn start_system_monitor(&self, app: AppHandle) {
         let stop = Arc::clone(&self.monitor_stop);
         let join = thread::Builder::new()
-            .name("clack-system-monitor".to_string())
+            .name("dorami-system-monitor".to_string())
             .spawn(move || {
                 run_system_monitor(app, stop);
             })
@@ -495,12 +495,19 @@ pub fn get_settings_state(app: AppHandle, state: State<'_, AppState>) -> Setting
 pub fn update_settings(
     app: AppHandle,
     state: State<'_, AppState>,
-    patch: SettingsPatch,
+    mut patch: SettingsPatch,
 ) -> Result<Settings, String> {
     if let Some(scale) = patch.scale {
         if !scale.is_finite() {
             return Err("Scale must be a finite number".to_string());
         }
+    }
+    if let Some(raw_bubble) = patch.bubble_scale {
+        let (clamped, note) = crate::config::sanitize_bubble_scale(raw_bubble);
+        if let Some(msg) = note {
+            state.diag.log(&format!("update_settings: {msg}"));
+        }
+        patch.bubble_scale = Some(clamped);
     }
 
     let updated = {
@@ -727,13 +734,39 @@ pub async fn pick_fullscreen_app(app: AppHandle) -> Result<Option<FullscreenTarg
 
 #[tauri::command]
 pub fn show_pet_menu(app: AppHandle) -> Result<(), String> {
+    let diag = &app.state::<AppState>().diag;
     let win = app
         .get_webview_window(MAIN_WINDOW_LABEL)
-        .ok_or_else(|| "Window is unavailable".to_string())?;
-    let menu = build_tray_menu(&app).map_err(|e| format!("build menu failed: {e}"))?;
-    win.popup_menu(&menu)
-        .map_err(|e| format!("popup_menu failed: {e}"))?;
+        .ok_or_else(|| {
+            diag.log("show_pet_menu error: main window is unavailable");
+            "Window is unavailable".to_string()
+        })?;
+    let menu = build_tray_menu(&app).map_err(|e| {
+        diag.log(&format!("show_pet_menu build menu failed: {e}"));
+        format!("build menu failed: {e}")
+    })?;
+    win.popup_menu(&menu).map_err(|e| {
+        diag.log(&format!("show_pet_menu popup_menu failed: {e}"));
+        format!("popup_menu failed: {e}")
+    })?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn open_settings(app: AppHandle) -> Result<(), String> {
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || tray::open_or_focus_settings_window(&app_handle))
+        .await
+        .map_err(|e| {
+            let msg = format!("open_settings task join failed: {e}");
+            app.state::<AppState>().diag.log(&msg);
+            msg
+        })?
+        .map_err(|e| {
+            let msg = format!("open_settings failed: {e}");
+            app.state::<AppState>().diag.log(&msg);
+            msg
+        })
 }
 
 #[tauri::command]

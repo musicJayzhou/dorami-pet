@@ -10,8 +10,7 @@ docs/*.png
 *.tmp
 .settings-*.tmp
 
-# ---- never commit upstream proprietary material ----
-# 逆向取证目录含从原版安装包解出的闭源资源，只允许留在本地
+# ---- local workspace scratch & tooling ----
 research/
 downloads/
 .agy/

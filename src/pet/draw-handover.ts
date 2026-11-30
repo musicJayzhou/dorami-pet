@@ -19,7 +19,7 @@ import type { BreedPalette, HandoverCatState, Point2D } from "./types";
 type CubicSeg = [number, number, number, number, number, number];
 type BodyFrame = [[number, number], ...CubicSeg[]];
 
-// §B.8 Exact 14-entry body keyframe tables (`lt.seated`, `lt.walking`, `lt.braced`, `as`)
+// 14-entry body keyframe tables (seated, walking, braced)
 const KF_SEATED: BodyFrame = [
   [40, -182],
   [34, -207, -34, -193, -43, -166],
@@ -88,7 +88,7 @@ const KF_TURN: BodyFrame = [
   [45, -108, 41, -124, 26, -135],
 ];
 
-// §B.8 Far-side limbs & settling keyframe tables (`rs`, `ls`, `hs`, `ds`, `ne`, `us`, `cs`)
+// Far-side limbs & settling keyframe tables
 const FAR_HIND_BRACED: readonly CubicSeg[] = [
   [-67, -156, -64, -142, -64, -122],
   [-62, -91, -59, -48, -59, -15],
@@ -163,7 +163,7 @@ const FAR_HIND_SETTLE: readonly CubicSeg[] = [
   [57, -31, 56, -56, 48, -77],
 ];
 
-// §B.8 Seated & standing tail 7-point arrays (`cn` / `gs`)
+// Seated & standing tail 7-point arrays
 const TAIL_SEATED_PTS: readonly [number, number][] = [
   [51, -42],
   [73, -41],
@@ -192,7 +192,7 @@ function lerpArray(a: readonly number[], b: readonly number[], t: number): numbe
   return out;
 }
 
-// §B.8 Gait foot swing (`Bt`)
+// Gait foot swing
 function footSwing(
   cat: HandoverCatState,
   isFore: boolean,
@@ -281,7 +281,7 @@ function buildBodyPath(frame: BodyFrame, cat: HandoverCatState): Path2D {
   return path;
 }
 
-// §B.8 Far leg path builder (hind: segs 2..7, fore: segs 8..12)
+// Far leg path builder (hind: segs 2..7, fore: segs 8..12)
 function buildFarLegPath(
   frame: BodyFrame,
   cat: HandoverCatState,
@@ -343,7 +343,7 @@ function buildFarLegPath(
   return { path, topY, botY };
 }
 
-// §B.8 Standing leg shading gradient (`Yt`)
+// Standing leg shading gradient
 function getStandingLegFill(
   ctx: CanvasRenderingContext2D,
   breed: BreedPalette,
@@ -376,7 +376,7 @@ function getStandingLegFill(
   return createTabbyLimbGradient(ctx, 0, botY - 66, 0, botY, false, isFar ? 1 : 0);
 }
 
-// §B.8 Standing tail (`cn` / `gs`)
+// Standing tail
 function drawStandingTail(
   ctx: CanvasRenderingContext2D,
   breed: BreedPalette,
@@ -431,7 +431,7 @@ function drawStandingTail(
   ctx.restore();
 }
 
-// §B.8 Bristled back fur tuft (`ms`)
+// Bristled back fur tuft
 function drawBristleTuft(
   ctx: CanvasRenderingContext2D,
   breed: BreedPalette,
@@ -486,7 +486,7 @@ function drawBristleTuft(
   ctx.restore();
 }
 
-// §B.8 Complete standing / walking / braced handover cat renderer
+// Complete standing / walking / braced handover cat renderer
 export function drawHandoverCat(
   ctx: CanvasRenderingContext2D,
   breed: BreedPalette,

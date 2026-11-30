@@ -1,11 +1,11 @@
 //! Win32 read-only global keyboard & mouse low-level hook implementation.
 //!
 //! Architecture:
-//! - Dedicated hook thread (`clack-input-windows`) owns `WH_KEYBOARD_LL`, `WH_MOUSE_LL`,
+//! - Dedicated hook thread (`dorami-input-windows`) owns `WH_KEYBOARD_LL`, `WH_MOUSE_LL`,
 //!   optional `SetWinEventHook` focus hooks, and a Win32 `GetMessageW` loop.
 //! - Hook callbacks are strictly read-only (always return `CallNextHookEx` unmodified)
 //!   and never perform IPC, file I/O, or blocking Win32 calls.
-//! - Dedicated 60 Hz coalescing emitter thread (`clack-input-emitter`) sleeps on a `Condvar`
+//! - Dedicated 60 Hz coalescing emitter thread (`dorami-input-emitter`) sleeps on a `Condvar`
 //!   when idle (0% idle CPU), batches bursts to <= 60 Hz `app.emit("pet-input", feed)`,
 //!   and runs best-effort native `ES_PASSWORD` detection off the hook thread.
 
@@ -85,7 +85,7 @@ impl InputHookHandle {
             let diag_for_hook = Arc::clone(&diag);
 
             let join = thread::Builder::new()
-                .name("clack-input-windows".to_string())
+                .name("dorami-input-windows".to_string())
                 .spawn(move || {
                     run_win32_hook_thread(shared_for_hook, diag_for_hook, ready_tx);
                 })
@@ -106,7 +106,7 @@ impl InputHookHandle {
                     }
                 }
             } else {
-                diag.log("input: failed to spawn clack-input-windows thread");
+                diag.log("input: failed to spawn dorami-input-windows thread");
             }
             join
         };
@@ -121,7 +121,7 @@ impl InputHookHandle {
         let diag_for_emitter = Arc::clone(&diag);
         let app_for_emitter = app.clone();
         let emitter_thread = thread::Builder::new()
-            .name("clack-input-emitter".to_string())
+            .name("dorami-input-emitter".to_string())
             .spawn(move || {
                 run_emitter_thread(app_for_emitter, shared_for_emitter, diag_for_emitter);
             })
@@ -708,7 +708,7 @@ mod tests {
     fn win32_hook_thread_installs_and_unhooks_cleanly() {
         let shared = Arc::new(SharedInput::new(false, false));
         let diag_path = std::env::temp_dir().join(format!(
-            "clack-hook-test-{}.log",
+            "dorami-hook-test-{}.log",
             std::process::id()
         ));
         let diag = Arc::new(DiagLogger::new(diag_path.clone()));

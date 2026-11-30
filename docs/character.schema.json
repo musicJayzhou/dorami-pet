@@ -1,0 +1,528 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dorami-pet.local/schemas/character-v1.schema.json",
+  "title": "CharacterSpec v1",
+  "description": "Dorami Pet 参数化角色包契约 v1（CharacterSpec）。应用仅消费该数据，不做图像识别；不支持自定义新建骨架，仅在内置家族骨架、比例参数与可插拔特征模块库中组合。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "family",
+    "proportions",
+    "features",
+    "palette",
+    "pattern"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "契约主版本号。v1 固定为 1；加载器对未知更高主版本拒绝加载。"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "角色唯一标识（小写字母、数字与连字符，必须与所在目录名完全一致，且不可使用 Windows 保留名）。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^.*\\S.*$",
+      "description": "展示给用户的角色名称（去首尾空白后 1~32 字符）。"
+    },
+    "family": {
+      "$ref": "#/$defs/family",
+      "description": "所属家族骨架：feline（猫科）、canine（犬科）、leporid（兔形）、avian（鸟）、generic（通用）。"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 200,
+      "default": "",
+      "description": "可选的角色简介或外观备注（最多 200 字符）。"
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+      },
+      "maxItems": 8,
+      "uniqueItems": true,
+      "default": [],
+      "description": "可选的历史兼容别名列表（例如内置角色 huangzongzi 保留旧 ID tangerine）。"
+    },
+    "builtin": {
+      "type": "boolean",
+      "default": false,
+      "description": "是否为应用内置角色包。外部/用户角色包必须省略或设为 false。"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["builtin", "agent", "manual"],
+      "default": "agent",
+      "description": "角色包来源标记：builtin（内置）、agent（外部 agent 根据照片生成）、manual（手工编写）。"
+    },
+    "proportions": {
+      "$ref": "#/$defs/proportions"
+    },
+    "features": {
+      "$ref": "#/$defs/features"
+    },
+    "palette": {
+      "$ref": "#/$defs/palette"
+    },
+    "pattern": {
+      "$ref": "#/$defs/pattern"
+    },
+    "audio": {
+      "$ref": "#/$defs/audio"
+    }
+  },
+  "$defs": {
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "description": "6 位十六进制 sRGB 颜色值（#rrggbb，推荐小写）。"
+    },
+    "nullableHexColor": {
+      "oneOf": [
+        { "$ref": "#/$defs/hexColor" },
+        { "type": "null" }
+      ],
+      "description": "可选的 #rrggbb 颜色值，null 表示由渲染器按规则自动推导或禁用。"
+    },
+    "family": {
+      "type": "string",
+      "enum": ["feline", "canine", "leporid", "avian", "generic"]
+    },
+    "proportions": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "相对标准骨架的缩放比例参数（1.0 为基准）。Schema 层校验合理范围，运行时加载器做防御性钳制。",
+      "properties": {
+        "headToBodyRatio": {
+          "type": "number",
+          "minimum": 0.7,
+          "maximum": 1.35,
+          "default": 1.0,
+          "description": "头身比：整体头部相对躯干的缩放倍率。"
+        },
+        "headWidth": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1.3,
+          "default": 1.0,
+          "description": "头宽比：大于 1 更圆润（如英短），小于 1 更修长（如东方短毛/长吻犬）。"
+        },
+        "headHeight": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1.25,
+          "default": 1.0,
+          "description": "头高比：头部纵向高度倍率。"
+        },
+        "bodyLength": {
+          "type": "number",
+          "minimum": 0.75,
+          "maximum": 1.4,
+          "default": 1.0,
+          "description": "身长比：站立/行走侧身躯干前后长度倍率（如柯基偏大，鸟/团子偏小）。"
+        },
+        "chestWidth": {
+          "type": "number",
+          "minimum": 0.75,
+          "maximum": 1.35,
+          "default": 1.0,
+          "description": "胸宽比：坐姿与正面躯干宽度/胖瘦倍率。"
+        },
+        "bodyHeight": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1.25,
+          "default": 1.0,
+          "description": "身无比/躯干高度倍率：控制坐姿躯干纵向高度。"
+        },
+        "legLength": {
+          "type": "number",
+          "minimum": 0.55,
+          "maximum": 1.35,
+          "default": 1.0,
+          "description": "腿长比：站立/行走四肢高度倍率（矮脚猫/柯基可设 0.60~0.75）。"
+        },
+        "pawScale": {
+          "type": "number",
+          "minimum": 0.75,
+          "maximum": 1.3,
+          "default": 1.0,
+          "description": "爪部/脚掌尺寸倍率。"
+        },
+        "earLength": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 1.8,
+          "default": 1.0,
+          "description": "耳长倍率（兔形长耳可设 1.4~1.8，圆短耳可设 0.55~0.8）。"
+        },
+        "earWidth": {
+          "type": "number",
+          "minimum": 0.65,
+          "maximum": 1.4,
+          "default": 1.0,
+          "description": "耳宽倍率。"
+        },
+        "tailLength": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.5,
+          "default": 1.0,
+          "description": "尾长倍率（无尾设 0.0，短球尾 0.25~0.5，修长尾 1.1~1.4）。"
+        },
+        "tailThickness": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.6,
+          "default": 1.0,
+          "description": "尾粗/尾羽宽度倍率（蓬松大尾可设 1.25~1.5）。"
+        },
+        "eyeScale": {
+          "type": "number",
+          "minimum": 0.75,
+          "maximum": 1.3,
+          "default": 1.0,
+          "description": "眼部整体尺寸倍率。"
+        }
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["ears", "muzzle", "tail", "coatLength", "eyes"],
+      "description": "可插拔特征模块库选择与细节开关。",
+      "properties": {
+        "ears": {
+          "type": "string",
+          "enum": [
+            "pointed",
+            "rounded",
+            "folded",
+            "floppy",
+            "long-upright",
+            "tufted",
+            "none"
+          ],
+          "description": "耳朵模块：pointed（尖立耳）、rounded（圆立耳）、folded（折耳）、floppy（垂耳）、long-upright（长立耳）、tufted（簇毛尖耳）、none（无外耳）。"
+        },
+        "muzzle": {
+          "type": "string",
+          "enum": [
+            "cat",
+            "short-snout",
+            "long-snout",
+            "rabbit",
+            "beak-short",
+            "beak-hooked",
+            "flat"
+          ],
+          "description": "口鼻模块：cat（猫吻）、short-snout（短吻）、long-snout（长吻）、rabbit（兔吻）、beak-short（短圆喙）、beak-hooked（弯钩喙）、flat（扁平简约）。"
+        },
+        "tail": {
+          "type": "string",
+          "enum": [
+            "tapered",
+            "fluffy",
+            "curled",
+            "bob",
+            "feathered",
+            "none"
+          ],
+          "description": "尾巴模块：tapered（渐细长尾）、fluffy（蓬松尾）、curled（上卷尾）、bob（短圆球尾）、feathered（扇形尾羽）、none（无尾）。"
+        },
+        "coatLength": {
+          "type": "string",
+          "enum": ["short", "medium", "long", "curly", "feathered"],
+          "description": "毛长/被毛质感模块：short（短毛）、medium（中长毛）、long（长毛）、curly（卷毛）、feathered（羽毛）。"
+        },
+        "eyes": {
+          "type": "string",
+          "enum": ["round", "almond", "wide", "bead"],
+          "description": "眼型模块：round（圆眼）、almond（杏仁眼）、wide（大圆眼）、bead（豆豆眼）。"
+        },
+        "pupil": {
+          "type": "string",
+          "enum": ["slit", "round", "none"],
+          "default": "slit",
+          "description": "瞳孔形态：slit（竖瞳，猫科常用）、round（圆瞳，犬/兔/通用常用）、none（无独立瞳孔，配豆豆眼）。"
+        },
+        "whiskers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "default": 3,
+          "description": "单侧胡须根数（0~3；犬/鸟/部分通用角色可设为 0）。"
+        },
+        "wings": {
+          "type": "string",
+          "enum": ["none", "folded", "tufted"],
+          "default": "none",
+          "description": "翼部模块（主要用于 avian 家族）：none（无）、folded（收拢双翼）、tufted（蓬松小翼）。"
+        },
+        "showNose": {
+          "type": "boolean",
+          "default": true,
+          "description": "是否独立绘制鼻头/喙部填充（纯黑猫为 false 以贴合原画风）。"
+        },
+        "showInnerEar": {
+          "type": "boolean",
+          "default": false,
+          "description": "是否绘制内耳三角区（橘猫/白猫/兔常用 true，黑猫/暹罗为 false）。"
+        },
+        "eyeHighlight": {
+          "type": "boolean",
+          "default": false,
+          "description": "是否在眼中绘制白色反光高光点（原内置三品种为 false）。"
+        },
+        "bristle": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.4,
+          "default": 1.0,
+          "description": "交接对峙时脊背炸毛簇的幅度系数（0.0 表示不绘制炸毛）。"
+        }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["body", "belly", "pattern", "eye", "innerEar", "nose"],
+      "description": "配色槽位表，所有非空颜色均必须为 #rrggbb 格式。6 个核心槽位必填，其余细节槽位省略或为 null 时自动推导。",
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/hexColor",
+          "description": "主身体毛色/羽色（必填）。"
+        },
+        "belly": {
+          "$ref": "#/$defs/hexColor",
+          "description": "胸腹、围兜、浅色嘴套与爪袜配色（必填）。"
+        },
+        "pattern": {
+          "$ref": "#/$defs/hexColor",
+          "description": "主花纹色：额纹、颊纹、尾环、重点色、主斑块色（必填）。"
+        },
+        "eye": {
+          "$ref": "#/$defs/hexColor",
+          "description": "眼睛虹膜色（必填）。"
+        },
+        "innerEar": {
+          "$ref": "#/$defs/hexColor",
+          "description": "内耳填充色（必填；当 showInnerEar 为 false 或 ears 为 none 时仍需填合法色值）。"
+        },
+        "nose": {
+          "$ref": "#/$defs/hexColor",
+          "description": "鼻头色或鸟喙主色（必填）。"
+        },
+        "secondaryBody": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选次主体色（三花第二色、重点色过渡中间色等）。"
+        },
+        "flankPattern": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选侧腹/背部花纹色；为 null 时回退到 pattern。"
+        },
+        "limbPattern": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选四肢环纹色；为 null 时回退到 pattern。"
+        },
+        "tailTip": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选尾尖色；为 null 时按花纹类型回退到 pattern 或 body。"
+        },
+        "outline": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选外轮廓描边色；为 null 时按 body 明度自动生成对比度足够的描边色。"
+        },
+        "pupil": {
+          "$ref": "#/$defs/hexColor",
+          "default": "#151518",
+          "description": "可选瞳孔颜色，默认 #151518。"
+        },
+        "whisker": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选内胡须色（裁剪在头部内）；为 null 时按 body 明度自动反差派生。"
+        },
+        "outerWhisker": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选外胡须色（伸出头部轮廓外）；为 null 时自动派生。"
+        },
+        "puffCheek": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选对峙鼓腮填充色；为 null 时回退到 belly。"
+        },
+        "pawTipOutline": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选坐姿爪尖末端描边高光色（如黑猫使用浅灰 #eeece6）；为 null 时回退到 outline。"
+        },
+        "armGlow": {
+          "$ref": "#/$defs/nullableHexColor",
+          "default": null,
+          "description": "可选坐姿手臂边缘柔和发光色；为 null 时回退到 outline。"
+        }
+      }
+    },
+    "patternRegion": {
+      "type": "string",
+      "enum": [
+        "forehead",
+        "cheeks",
+        "muzzle",
+        "ears",
+        "chest",
+        "belly",
+        "back",
+        "limbs",
+        "paws",
+        "tail"
+      ]
+    },
+    "patternPatch": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["region", "u", "v", "rx", "ry", "colorSlot"],
+      "description": "显式局部椭圆斑块定义（局部归一化坐标，随头部投影与躯干变形同步映射）。",
+      "properties": {
+        "region": {
+          "type": "string",
+          "enum": ["head", "torso", "earLeft", "earRight", "tail"],
+          "description": "斑块附着部件。"
+        },
+        "u": {
+          "type": "number",
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "部件局部水平归一化坐标（-1 最左，0 居中，1 最右）。"
+        },
+        "v": {
+          "type": "number",
+          "minimum": -1.0,
+          "maximum": 1.0,
+          "description": "部件局部垂直归一化坐标（-1 最上，0 居中，1 最下）。"
+        },
+        "rx": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.8,
+          "description": "归一化水平半径。"
+        },
+        "ry": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.8,
+          "description": "归一化垂直半径。"
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -180.0,
+          "maximum": 180.0,
+          "default": 0.0,
+          "description": "斑块旋转角（角度制，顺时针为正）。"
+        },
+        "colorSlot": {
+          "type": "string",
+          "enum": ["pattern", "belly", "secondaryBody"],
+          "description": "引用的 palette 颜色槽位名。"
+        }
+      }
+    },
+    "pattern": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type"],
+      "description": "花纹配置：类型 + 密度 + 条宽 + 生效区域 + 可选局部斑块。",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "tabby",
+            "pointed",
+            "bicolor",
+            "spotted",
+            "calico",
+            "tuxedo",
+            "patched"
+          ],
+          "description": "花纹类型：solid（纯色）、tabby（虎斑）、pointed（重点色）、bicolor（双色/开脸）、spotted（斑点）、calico（三花/玳瑁）、tuxedo（燕尾服）、patched（局部定型色块）。"
+        },
+        "density": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.5,
+          "description": "花纹密度（0.0 极稀疏/无，1.0 最密集；对 pointed 控制面罩扩散程度）。"
+        },
+        "stripeWidth": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1.0,
+          "default": 0.5,
+          "description": "条纹宽度或斑点尺度系数（0.1 极细，0.5 标准，1.0 最粗）。"
+        },
+        "regions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/patternRegion" },
+          "uniqueItems": true,
+          "default": [],
+          "description": "花纹或副色生效的身体区域列表；solid 类型可为空数组。"
+        },
+        "patches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/patternPatch" },
+          "maxItems": 12,
+          "default": [],
+          "description": "可选的显式局部斑块列表（最多 12 个），常用于 bicolor / calico / spotted / patched。"
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "角色专属交接对峙音效配置。未提供或 file 为 null 时回退内置音效，对峙时长 3.000s。",
+      "properties": {
+        "file": {
+          "oneOf": [
+            { "type": "string", "const": "audio.wav" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "description": "同目录下的交接音频文件名；v1 仅允许 \"audio.wav\" 或 null。"
+        },
+        "trimStartSec": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 55.0,
+          "default": 0.0,
+          "description": "当 audio.wav 原始时长超过 5.0s 时的裁切起始秒数（默认 0.0；超出可用范围时由加载器钳制）。"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64,
+          "default": "",
+          "description": "展示用音效备注名称（最多 64 字符）。"
+        }
+      }
+    }
+  }
+}

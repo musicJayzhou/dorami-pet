@@ -6,8 +6,33 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const LEGACY_BUNDLE_ID: &str = "dev.mossling.companion";
 pub const SETTINGS_FILENAME: &str = "settings.json";
+pub const MIN_BUBBLE_SCALE: f64 = 0.5;
+pub const MAX_BUBBLE_SCALE: f64 = 2.0;
+pub const DEFAULT_BUBBLE_SCALE: f64 = 1.0;
+
+/// Normalizes `bubbleScale` to `[0.5, 2.0]`, falling back to `1.0` for non-finite values.
+/// Returns `(clamped_value, Some(diag_message))` whenever clamping/fallback occurred.
+pub fn sanitize_bubble_scale(raw: f64) -> (f64, Option<String>) {
+    if !raw.is_finite() {
+        return (
+            DEFAULT_BUBBLE_SCALE,
+            Some(format!(
+                "bubbleScale non-finite ({raw}) -> reset to {DEFAULT_BUBBLE_SCALE}"
+            )),
+        );
+    }
+    if !(MIN_BUBBLE_SCALE..=MAX_BUBBLE_SCALE).contains(&raw) {
+        let clamped = raw.clamp(MIN_BUBBLE_SCALE, MAX_BUBBLE_SCALE);
+        return (
+            clamped,
+            Some(format!(
+                "bubbleScale out of range ({raw}) -> clamped to {clamped}"
+            )),
+        );
+    }
+    (raw, None)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -47,6 +72,7 @@ pub struct Settings {
     pub keyboard_volume: u8,
     pub mouse_volume: u8,
     pub scale: f64,
+    pub bubble_scale: f64,
     pub show_key_labels: bool,
     pub show_key_bubbles: bool,
     pub privacy_mode: bool,
@@ -73,6 +99,7 @@ impl Default for Settings {
             keyboard_volume: 100,
             mouse_volume: 100,
             scale: 1.0,
+            bubble_scale: DEFAULT_BUBBLE_SCALE,
             show_key_labels: true,
             show_key_bubbles: true,
             privacy_mode: false,
@@ -100,6 +127,7 @@ pub struct SettingsPatch {
     pub keyboard_volume: Option<u8>,
     pub mouse_volume: Option<u8>,
     pub scale: Option<f64>,
+    pub bubble_scale: Option<f64>,
     pub show_key_labels: Option<bool>,
     pub show_key_bubbles: Option<bool>,
     pub privacy_mode: Option<bool>,
@@ -144,6 +172,10 @@ impl Settings {
             if v.is_finite() {
                 self.scale = v.clamp(0.4, 2.0);
             }
+        }
+        if let Some(v) = patch.bubble_scale {
+            let (clamped, _) = sanitize_bubble_scale(v);
+            self.bubble_scale = clamped;
         }
         if let Some(v) = patch.show_key_labels {
             self.show_key_labels = v;
@@ -267,6 +299,15 @@ impl ConfigStore {
             stored.settings.scale = stored.settings.scale.clamp(0.4, 2.0);
         }
 
+        let (sanitized_bubble, bubble_note) = sanitize_bubble_scale(stored.settings.bubble_scale);
+        stored.settings.bubble_scale = sanitized_bubble;
+        if let Some(note) = bubble_note {
+            if let Some(parent) = self.primary_path.parent() {
+                crate::diag::DiagLogger::new(parent.join("diag.log"))
+                    .log(&format!("config load: {note}"));
+            }
+        }
+
         let mut reset_click_through = false;
         if stored.settings.click_through {
             stored.settings.click_through = false;
@@ -335,20 +376,13 @@ fn read_stored_settings(path: &Path) -> Result<StoredSettings, String> {
         .map_err(|e| format!("parse settings failed: {e}"))
 }
 
-fn resolve_legacy_settings_path(config_dir: &Path) -> Option<PathBuf> {
-    if let Ok(override_path) = std::env::var("CLACK_LEGACY_SETTINGS_PATH") {
+fn resolve_legacy_settings_path(_config_dir: &Path) -> Option<PathBuf> {
+    if let Ok(override_path) = std::env::var("DORAMI_LEGACY_SETTINGS_PATH") {
         if !override_path.trim().is_empty() {
             return Some(PathBuf::from(override_path));
         }
     }
-    if let Some(roaming_root) = config_dir.parent() {
-        return Some(roaming_root.join(LEGACY_BUNDLE_ID).join(SETTINGS_FILENAME));
-    }
-    std::env::var_os("APPDATA").map(|appdata| {
-        PathBuf::from(appdata)
-            .join(LEGACY_BUNDLE_ID)
-            .join(SETTINGS_FILENAME)
-    })
+    None
 }
 
 #[cfg(test)]
@@ -358,7 +392,7 @@ mod tests {
     #[test]
     fn parses_legacy_schema_and_imports_readonly() {
         let base = std::env::temp_dir().join(format!(
-            "clack-config-test-{}",
+            "dorami-config-test-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&base);
@@ -371,7 +405,7 @@ mod tests {
 
         let legacy_json = r#"{
   "settings": {
-    "breed": "huangzongzi",
+    "breed": "tangerine",
     "handoverAnimation": true,
     "duelVoice": true,
     "keyboardSound": false,
@@ -405,7 +439,7 @@ mod tests {
         assert_eq!(loaded.import_source.as_deref(), Some(legacy_path.as_path()));
         assert!(loaded.save_error.is_none());
         assert!(loaded.reset_click_through);
-        assert_eq!(loaded.stored.settings.breed, "huangzongzi");
+        assert_eq!(loaded.stored.settings.breed, "tangerine");
         assert!((loaded.stored.settings.scale - 0.55).abs() < f64::EPSILON);
         assert!(!loaded.stored.settings.click_through);
         assert_eq!(
@@ -436,6 +470,84 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().starts_with(".settings-"))
             .collect();
         assert!(leftovers.is_empty());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn bubble_scale_defaults_persists_and_clamps_with_diag_log() {
+        let base = std::env::temp_dir().join(format!(
+            "dorami-bubble-scale-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+
+        let primary_path = base.join("settings.json");
+        let diag_path = base.join("diag.log");
+
+        // 1. Old 19-field config without bubbleScale -> defaults to 1.0, preserves all other fields
+        let legacy_19 = r#"{
+  "settings": {
+    "breed": "siamese",
+    "handoverAnimation": false,
+    "duelVoice": false,
+    "keyboardSound": true,
+    "mouseSound": true,
+    "keyboardTone": "mx-clear",
+    "mouseTone": "g502",
+    "keyboardVolume": 77,
+    "mouseVolume": 66,
+    "scale": 0.75,
+    "showKeyLabels": false,
+    "showKeyBubbles": true,
+    "privacyMode": false,
+    "paused": false,
+    "clickThrough": false,
+    "alwaysOnTop": false,
+    "reducedMotion": true,
+    "hideInFullscreen": false,
+    "fullscreenTargets": []
+  },
+  "position": { "x": 120, "y": 240 }
+}"#;
+        fs::write(&primary_path, legacy_19).unwrap();
+
+        let store = ConfigStore::with_paths(primary_path.clone(), None);
+        let loaded = store.load_or_init();
+        assert!(loaded.load_error.is_none());
+        assert!((loaded.stored.settings.bubble_scale - 1.0).abs() < f64::EPSILON);
+        assert_eq!(loaded.stored.settings.breed, "siamese");
+        assert_eq!(loaded.stored.settings.keyboard_volume, 77);
+        assert_eq!(loaded.stored.settings.mouse_volume, 66);
+        assert!((loaded.stored.settings.scale - 0.75).abs() < f64::EPSILON);
+        assert!(loaded.stored.settings.reduced_motion);
+
+        // 2. Persist 1.5 and reload
+        let mut updated = loaded.stored.clone();
+        updated.settings.apply_patch(SettingsPatch {
+            bubble_scale: Some(1.5),
+            ..Default::default()
+        });
+        store.save(&updated).unwrap();
+        let reloaded = store.load_or_init();
+        assert!((reloaded.stored.settings.bubble_scale - 1.5).abs() < f64::EPSILON);
+
+        // 3. Out-of-range value on disk -> clamped + logged to diag.log
+        let bad_json = r#"{ "settings": { "bubbleScale": 9.5 } }"#;
+        fs::write(&primary_path, bad_json).unwrap();
+        let clamped = store.load_or_init();
+        assert!((clamped.stored.settings.bubble_scale - MAX_BUBBLE_SCALE).abs() < f64::EPSILON);
+        let diag_text = fs::read_to_string(&diag_path).expect("diag.log written");
+        assert!(diag_text.contains("bubbleScale out of range (9.5) -> clamped to 2"));
+
+        // 4. Non-finite sanitizer check
+        let (v_nan, note_nan) = sanitize_bubble_scale(f64::NAN);
+        assert!((v_nan - DEFAULT_BUBBLE_SCALE).abs() < f64::EPSILON);
+        assert!(note_nan.is_some());
+        let (v_low, note_low) = sanitize_bubble_scale(0.1);
+        assert!((v_low - MIN_BUBBLE_SCALE).abs() < f64::EPSILON);
+        assert!(note_low.is_some());
 
         let _ = fs::remove_dir_all(&base);
     }

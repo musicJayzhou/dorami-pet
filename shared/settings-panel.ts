@@ -100,16 +100,22 @@ function parseQueryParams(): {
 }
 
 function resolveDisplayVersion(backendVersion: string | undefined): string {
-  if (backendVersion && backendVersion.includes("rewrite")) {
+  if (backendVersion && backendVersion.trim()) {
     return backendVersion;
   }
   return APP_DISPLAY_VERSION;
 }
 
 function normalizeSettings(raw?: Partial<Settings>): Settings {
+  const rawBubbleScale = raw?.bubbleScale;
+  const bubbleScale =
+    typeof rawBubbleScale === "number" && Number.isFinite(rawBubbleScale)
+      ? Math.max(0.5, Math.min(2.0, rawBubbleScale))
+      : DEFAULT_SETTINGS.bubbleScale;
   const merged: Settings = {
     ...DEFAULT_SETTINGS,
     ...raw,
+    bubbleScale,
     fullscreenTargets: Array.isArray(raw?.fullscreenTargets)
       ? raw.fullscreenTargets.map((item) => ({
           id: typeof item.id === "string" ? item.id : "",
@@ -234,18 +240,19 @@ export async function mountSettingsPanel(
   };
   let displayVersion = APP_DISPLAY_VERSION;
   let scaleTimer: number | null = null;
+  let bubbleScaleTimer: number | null = null;
   let toastTimer: number | null = null;
   let disposed = false;
 
   const aboutPrivacyThirdParagraph = isWindowsDesktop
     ? "首次打开时系统可能拦截（安装包没有代码签名）。Windows：点「更多信息」→「仍要运行」。"
-    : "首次打开时系统可能拦截（安装包没有代码签名）。macOS：弹窗里点「完成」→ 系统设置 → 隐私与安全性 → 往下滚找到 Clack Clack → 点「仍要打开」→ 输入密码 → 再点一次「打开」。";
+    : "首次打开时系统可能拦截（安装包没有代码签名）。macOS：弹窗里点「完成」→ 系统设置 → 隐私与安全性 → 往下滚找到 Dorami Pet → 点「仍要打开」→ 输入密码 → 再点一次「打开」。";
 
   root.innerHTML = `
     <div
       class="settings-panel"
       role="dialog"
-      aria-label="Clack Clack 设置"
+      aria-label="Dorami Pet 设置"
       ${query.theme ? `data-theme="${query.theme}"` : ""}
     >
       <div class="panel-titlebar" data-tauri-drag-region></div>
@@ -275,15 +282,15 @@ export async function mountSettingsPanel(
           </nav>
           <footer class="panel-footer">
             <div class="panel-brand">
-              <strong>Clack Clack</strong>
+              <strong>Dorami Pet</strong>
               <span id="sidebar-version">${escapeHtml(displayVersion)}</span>
             </div>
             <button
               id="quit"
               type="button"
               class="icon-button"
-              aria-label="退出 Clack Clack"
-              title="退出 Clack Clack"
+              aria-label="退出 Dorami Pet"
+              title="退出 Dorami Pet"
             >${POWER_ICON}</button>
           </footer>
         </aside>
@@ -302,7 +309,7 @@ export async function mountSettingsPanel(
                   <select id="breed" class="breed-select">
                     <option value="black">黑猫</option>
                     <option value="siamese">暹罗猫</option>
-                    <option value="huangzongzi">黄粽子</option>
+                    <option value="tangerine">橘猫</option>
                   </select>
                 </div>
                 ${renderSwitchRow("handoverAnimation", "交换动画", "切换品种时播放两只猫相遇、对峙和交接的动作。")}
@@ -314,6 +321,15 @@ export async function mountSettingsPanel(
                   <div class="scale-control">
                     <input id="scale" type="range" min="40" max="140" step="5" value="100" />
                     <output id="scale-value" for="scale">100%</output>
+                  </div>
+                </div>
+                <div class="pref-row">
+                  <div class="pref-text">
+                    <label class="pref-label" for="bubble-scale">气泡大小</label>
+                  </div>
+                  <div class="scale-control">
+                    <input id="bubble-scale" type="range" min="50" max="200" step="5" value="100" />
+                    <output id="bubble-scale-value" for="bubble-scale">100%</output>
                   </div>
                 </div>
                 ${renderSwitchRow("reducedMotion", "减少动态效果", "减轻身体晃动和回弹，保留敲击反馈。")}
@@ -338,7 +354,7 @@ export async function mountSettingsPanel(
                 ${renderSwitchRow(
                   "hideInFullscreen",
                   "工作/视频模式",
-                  "选择本机应用，全屏时自动隐藏 Clack Clack。（游戏独占全屏 Clack Clack 无法置顶，其他窗口模式不受影响）",
+                  "选择本机应用，全屏时自动隐藏 Dorami Pet。（游戏独占全屏 Dorami Pet 无法置顶，其他窗口模式不受影响）",
                 )}
                 <div class="fullscreen-block">
                   <div class="pref-actions">
@@ -387,7 +403,7 @@ export async function mountSettingsPanel(
                 </div>
                 <div id="connection-help" class="pref-row" hidden>
                   <div class="pref-text">
-                    <p>在「系统设置 → 隐私与安全性 → 输入监控」中开启 Clack Clack。</p>
+                    <p>在「系统设置 → 隐私与安全性 → 输入监控」中开启 Dorami Pet。</p>
                   </div>
                   <button type="button" class="secondary-button" data-open-privacy>查看权限</button>
                 </div>
@@ -419,7 +435,7 @@ export async function mountSettingsPanel(
                 <div class="pref-row">
                   <div class="pref-text">
                     <span class="pref-label">开机自启</span>
-                    <p id="autostart-description">登录系统时自动打开 Clack Clack。</p>
+                    <p id="autostart-description">登录系统时自动打开 Dorami Pet。</p>
                   </div>
                   <button
                     id="autostart-switch"
@@ -464,7 +480,7 @@ export async function mountSettingsPanel(
 
               <div class="pref-group about-brand">
                 <div class="about-brand-head">
-                  <strong>Clack Clack</strong>
+                  <strong>Dorami Pet</strong>
                   <span id="about-version">版本 ${escapeHtml(displayVersion)}</span>
                 </div>
                 <p>一只陪你敲键盘的猫。</p>
@@ -472,7 +488,7 @@ export async function mountSettingsPanel(
 
               <h3>关于隐私</h3>
               <div class="pref-group notes">
-                <p>Clack Clack 完全免费，不采集任何信息，不保存按键记录，不上传任何数据。</p>
+                <p>Dorami Pet 完全免费，不采集任何信息，不保存按键记录，不上传任何数据。</p>
                 <p>应用完全离线运行，不会发起任何网络请求，也不携带设备标识。</p>
                 <p>${escapeHtml(aboutPrivacyThirdParagraph)}</p>
               </div>
@@ -492,6 +508,8 @@ export async function mountSettingsPanel(
   const breedSelect = root.querySelector<HTMLSelectElement>("#breed")!;
   const scaleInput = root.querySelector<HTMLInputElement>("#scale")!;
   const scaleOutput = root.querySelector<HTMLOutputElement>("#scale-value")!;
+  const bubbleScaleInput = root.querySelector<HTMLInputElement>("#bubble-scale")!;
+  const bubbleScaleOutput = root.querySelector<HTMLOutputElement>("#bubble-scale-value")!;
   const visibleSwitch = root.querySelector<HTMLButtonElement>("#visible-switch")!;
   const addFullscreenBtn = root.querySelector<HTMLButtonElement>("#add-fullscreen-app")!;
   const browseFullscreenBtn = root.querySelector<HTMLButtonElement>("#browse-fullscreen-app")!;
@@ -640,9 +658,9 @@ export async function mountSettingsPanel(
       autostartDescEl.textContent = "浏览器预览不支持开机自启。";
     } else if (autostart.requiresApproval) {
       autostartDescEl.textContent =
-        "已登记，请到「系统设置 → 通用 → 登录项」中允许 Clack Clack。";
+        "已登记，请到「系统设置 → 通用 → 登录项」中允许 Dorami Pet。";
     } else {
-      autostartDescEl.textContent = "登录系统时自动打开 Clack Clack。";
+      autostartDescEl.textContent = "登录系统时自动打开 Dorami Pet。";
     }
   };
 
@@ -706,7 +724,7 @@ export async function mountSettingsPanel(
       inputPermNoteEl.textContent = "已允许小猫在其他应用中监听键鼠。";
     } else {
       inputPermNoteEl.textContent =
-        "在「隐私与安全性 → 输入监控」中开启 Clack Clack，按系统提示重新打开。";
+        "在「隐私与安全性 → 输入监控」中开启 Dorami Pet，按系统提示重新打开。";
     }
   };
 
@@ -715,6 +733,16 @@ export async function mountSettingsPanel(
     const scalePercent = Math.max(40, Math.min(140, Math.round(settings.scale * 100)));
     scaleInput.value = String(scalePercent);
     updateRangeVisual(scaleInput, scaleOutput);
+
+    const bubbleScalePercent = Math.max(
+      50,
+      Math.min(
+        200,
+        Math.round((Number.isFinite(settings.bubbleScale) ? settings.bubbleScale : 1) * 100),
+      ),
+    );
+    bubbleScaleInput.value = String(bubbleScalePercent);
+    updateRangeVisual(bubbleScaleInput, bubbleScaleOutput);
 
     keyboardToneSelect.value =
       settings.keyboardTone === "mx-clear" ? "mx-clear" : "mx-blue";
@@ -807,6 +835,29 @@ export async function mountSettingsPanel(
     }
     const nextScale = Number((Number(scaleInput.value) / 100).toFixed(2));
     void commitPatch({ scale: nextScale });
+  });
+
+  // Bubble scale slider (120ms debounced on input, immediate on change)
+  bubbleScaleInput.addEventListener("input", () => {
+    updateRangeVisual(bubbleScaleInput, bubbleScaleOutput);
+    if (bubbleScaleTimer !== null) {
+      window.clearTimeout(bubbleScaleTimer);
+    }
+    const nextBubbleScale = Number((Number(bubbleScaleInput.value) / 100).toFixed(2));
+    bubbleScaleTimer = window.setTimeout(() => {
+      bubbleScaleTimer = null;
+      void commitPatch({ bubbleScale: nextBubbleScale });
+    }, 120);
+  });
+
+  bubbleScaleInput.addEventListener("change", () => {
+    updateRangeVisual(bubbleScaleInput, bubbleScaleOutput);
+    if (bubbleScaleTimer !== null) {
+      window.clearTimeout(bubbleScaleTimer);
+      bubbleScaleTimer = null;
+    }
+    const nextBubbleScale = Number((Number(bubbleScaleInput.value) / 100).toFixed(2));
+    void commitPatch({ bubbleScale: nextBubbleScale });
   });
 
   // Show pet switch (non-persisted)
@@ -997,7 +1048,7 @@ export async function mountSettingsPanel(
         status = { ...status, permissions: res };
         renderStatus();
       }
-      showToast("请在系统提示或「隐私与安全性 → 输入监控」中开启 Clack Clack。");
+      showToast("请在系统提示或「隐私与安全性 → 输入监控」中开启 Dorami Pet。");
     } catch (err) {
       reportError(err);
     }
@@ -1020,7 +1071,7 @@ export async function mountSettingsPanel(
         status = { ...status, permissions: res };
         renderStatus();
       }
-      showToast("请在系统设置中为 Clack Clack 开启辅助功能。");
+      showToast("请在系统设置中为 Dorami Pet 开启辅助功能。");
     } catch (err) {
       reportError(err);
     }
@@ -1115,6 +1166,7 @@ export async function mountSettingsPanel(
       if (disposed) return;
       disposed = true;
       if (scaleTimer !== null) window.clearTimeout(scaleTimer);
+      if (bubbleScaleTimer !== null) window.clearTimeout(bubbleScaleTimer);
       if (toastTimer !== null) window.clearTimeout(toastTimer);
       soundPlayer.dispose();
       unlistenSettings();

@@ -1,11 +1,11 @@
-export type BreedId = "black" | "siamese" | "huangzongzi" | (string & {});
+export type BreedId = "black" | "siamese" | "tangerine" | (string & {});
 
 export type KeyboardToneId = "mx-clear" | "mx-blue" | (string & {});
 export type MouseToneId = "crisp" | "g502" | (string & {});
 export type SettingsPageId = "general" | "input" | "privacy" | "about";
 export type PermissionKind = "inputMonitoring" | "accessibility";
 
-export const APP_DISPLAY_VERSION = "0.2.35-rewrite.1";
+export const APP_DISPLAY_VERSION = "0.1.0";
 
 export interface FullscreenTarget {
   id: string;
@@ -26,6 +26,7 @@ export interface Settings {
   keyboardVolume: number;
   mouseVolume: number;
   scale: number;
+  bubbleScale: number;
   showKeyLabels: boolean;
   showKeyBubbles: boolean;
   privacyMode: boolean;
@@ -163,7 +164,7 @@ export const DEFAULT_PERMISSIONS: PermissionState = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  breed: "huangzongzi",
+  breed: "tangerine",
   handoverAnimation: true,
   duelVoice: true,
   keyboardSound: false,
@@ -173,6 +174,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keyboardVolume: 100,
   mouseVolume: 100,
   scale: 1.0,
+  bubbleScale: 1.0,
   showKeyLabels: true,
   showKeyBubbles: true,
   privacyMode: false,

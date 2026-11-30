@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Deterministic clean-room audio synthesizer for Clack Clack Rewrite (M4).
+"""Deterministic procedural audio synthesizer for Dorami Pet.
 
-Generates 5 original synthesized WAV files from scratch using pure mathematical
-oscillators, filtered noise, envelopes, and formant biquad filters (zero
-sampling, resampling, or reuse of any original waveforms):
+Generates 5 synthesized WAV sound effects from scratch using pure mathematical
+oscillators, filtered noise, envelopes, and formant biquad filters:
 
   - mx-blue.wav  : 44.1 kHz, 16-bit mono,   120.00 ms (bright clicky key switch)
   - mx-clear.wav : 44.1 kHz, 16-bit mono,   120.00 ms (warm tactile key switch)

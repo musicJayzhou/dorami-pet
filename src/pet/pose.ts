@@ -50,7 +50,7 @@ function isInputFrame(payload: PetInputPayload): payload is PetInputFrame {
   return "seq" in payload && Array.isArray(payload.keys);
 }
 
-// §C.3 Second-order damped spring with substep <= 1/120s (`Pe`)
+// Second-order damped spring with substep <= 1/120s
 function stepSpringPaw(
   paw: SpringPaw,
   targetX: number,
@@ -104,7 +104,7 @@ export class PoseController {
     paused: false,
   };
 
-  // Adapter state for single-event PetInputEvent payloads (M0/M1 compatibility)
+  // Adapter state for single-event PetInputEvent payloads
   private adapterSeq = 0;
   private adapterPulseId = 0;
   private adapterKeys = new Set<string>();
@@ -130,7 +130,7 @@ export class PoseController {
   private blinkIndex = 0;
   private blinkStartSec = -10;
 
-  // Scroll bubble coalescing (§E.3)
+  // Scroll bubble coalescing
   private scrollBubble: { atMs: number; cursor: Point2D } | null = null;
 
   constructor(initialSettings: Settings) {
@@ -210,7 +210,7 @@ export class PoseController {
     }
   }
 
-  // Accepts both spec InputFrame and M0/M1 PetInputEvent
+  // Accepts both InputFrame and single-event PetInputEvent payloads
   receivePayload(payload: PetInputPayload, nowMs = Date.now()): NormalizedInputFrame {
     if (isInputFrame(payload)) {
       const normalized: NormalizedInputFrame = {
@@ -312,7 +312,7 @@ export class PoseController {
     return frame;
   }
 
-  // §D.1 Input frame receiver with seq guard & pulse dedup
+  // Input frame receiver with seq guard & pulse dedup
   receive(frame: NormalizedInputFrame, nowMs = Date.now()): void {
     if (frame.seq <= this.lastSeq) return;
     this.lastSeq = frame.seq;
@@ -327,7 +327,7 @@ export class PoseController {
       return;
     }
 
-    // Update mouse sampling (§D.3)
+    // Update mouse sampling
     this.sampleMouse(frame, nowMs);
 
     if (privacy) {
@@ -384,7 +384,7 @@ export class PoseController {
         this.scrollBubble = null;
       }
 
-      // §E.3 Bubble generation & scroll coalescing
+      // Bubble generation & scroll coalescing
       if (
         this.settings.showKeyBubbles &&
         nowMs - at < 1000
@@ -432,7 +432,7 @@ export class PoseController {
     }
   }
 
-  // §D.3 Mouse sampling & petting suppression
+  // Mouse sampling & petting suppression
   private sampleMouse(frame: NormalizedInputFrame, nowMs: number): void {
     const { x, y } = frame.cursor;
     const invalid =
@@ -474,7 +474,7 @@ export class PoseController {
     const delta = Math.hypot(dx, dy);
     this.cursorDelta = delta;
 
-    // §C.4.5 Petting detection
+    // Petting detection
     if (onCat && delta > 0.15 && delta < 110 && !this.settings.paused) {
       this.state.petting = Math.min(1, this.state.petting + delta * 0.014);
       this.lastActionMs = nowMs;
@@ -498,7 +498,7 @@ export class PoseController {
     this.lastActionMs = nowMs - idleMs;
   }
 
-  // §C.2 - C.5 Full per-frame state machine update
+  // Full per-frame state machine update
   update(nowMs: number, dt: number): PoseState {
     const s = this.state;
     const f = this.lastFrame;
@@ -525,14 +525,14 @@ export class PoseController {
     // Petting linear decay (-0.6 * dt)
     s.petting = paused ? 0 : Math.max(0, s.petting - 0.6 * dt);
 
-    // Sleeping check (§C.2 & §C.4.6)
+    // Sleeping check
     if (paused || anonymousTyping) {
       s.sleeping = false;
     } else {
       s.sleeping = nowMs - this.lastActionMs > SLEEP_IDLE_MS;
     }
 
-    // 1. Synthesize dual-channel keyboard targets (§D.2)
+    // 1. Synthesize dual-channel keyboard targets
     const targets: Record<Side, KeyTarget | null> = { left: null, right: null };
     const hasHeld: Record<Side, boolean> = { left: false, right: false };
 
@@ -575,7 +575,7 @@ export class PoseController {
 
     const typingReady = !paused && !systemPrivacy && (nowMs < this.readyUntil || anonymousTyping);
 
-    // 2. Mouse grip determination (§D.3)
+    // 2. Mouse grip determination
     const mousePulseActive = MOUSE_ALL_CODES.some((code) => {
       const at = s.flashes.get(code);
       return at !== undefined && nowMs - at < MOUSE_PULSE_HOLD_MS;
@@ -586,7 +586,7 @@ export class PoseController {
       !systemPrivacy &&
       !anonymousTyping;
 
-    // 3. Mouse entity smoothing (§C.3)
+    // 3. Mouse entity smoothing
     if (reduced) {
       s.mouse.x = this.mouseTarget.x;
       s.mouse.y = this.mouseTarget.y;
@@ -599,13 +599,13 @@ export class PoseController {
       s.mouseReach += ((grippingMouse ? 1 : 0) - s.mouseReach) * aReach;
     }
 
-    // 4. Posture update (keyboardReady, trunk, headLean, headYaw/Pitch, gaze, turn) (§C.3, §H)
+    // 4. Posture update (keyboardReady, trunk, headLean, headYaw/Pitch, gaze, turn)
     this.updatePosture(dt, typingReady, paused, systemPrivacy, reduced);
 
-    // 5. Idle micro-motion (breath, tail, blink, ears) (§C.4, §H)
+    // 5. Idle micro-motion (breath, tail, blink, ears)
     this.updateIdleMotion(dt, paused, privacy, reduced);
 
-    // 6. Paw motion (§C.3, §C.5, §D.2, §D.3, §H)
+    // 6. Paw motion
     if (paused) {
       s.left.x = PAW_REST.left.x;
       s.left.y = PAW_REST.left.y;
@@ -618,14 +618,14 @@ export class PoseController {
       this.graspStart = null;
       this.graspTime = 0;
     } else if (anonymousTyping) {
-      // §C.2 & §H Anonymous typing fixed tap positions
+      // Anonymous typing fixed tap positions
       const tapOffset = reduced ? 0 : 3 * Math.sin(14 * s.timeSec);
       stepSpringPaw(s.left, 201, 348 + tapOffset, dt, true, reduced);
       stepSpringPaw(s.right, 272, 350 - tapOffset, dt, true, reduced);
       this.graspStart = null;
       this.graspTime = 0;
     } else {
-      // Cross-paw takeover when left paw is gripping mouse (§C.5.3)
+      // Cross-paw takeover when left paw is gripping mouse
       let rightTarget = targets.right;
       if (
         grippingMouse &&
@@ -664,7 +664,7 @@ export class PoseController {
       }
     }
 
-    // 7. Filter expired bubbles (§E.3)
+    // 7. Filter expired bubbles
     if (s.bubbles.length > 0) {
       s.bubbles = s.bubbles.filter((b) => {
         const ttl = isWheelCode(b.code) ? BUBBLE_WHEEL_TTL_MS : BUBBLE_KEY_TTL_MS;
@@ -672,7 +672,7 @@ export class PoseController {
       });
     }
 
-    // 8. Active state determination (§C.2)
+    // 8. Active state determination
     s.active =
       !paused &&
       (typingReady ||
@@ -690,7 +690,7 @@ export class PoseController {
     return s;
   }
 
-  // §C.3 Left paw moveToGrip (120ms smoothstep + 5px sin²(πo) parabolic arc)
+  // Left paw moveToGrip (120ms smoothstep + 5px sin²(πo) parabolic arc)
   private moveToGrip(dt: number, reduced: boolean): void {
     const targetX = this.state.mouse.x;
     const targetY = this.state.mouse.y - 5;
@@ -726,7 +726,7 @@ export class PoseController {
     this.state.left.vy = 0;
   }
 
-  // §C.3 & §H Posture smoothing
+  // Posture smoothing
   private updatePosture(
     dt: number,
     typingReady: boolean,
@@ -800,7 +800,7 @@ export class PoseController {
       s.headPitch += (targetPitch - s.headPitch) * aYaw;
     }
 
-    // gaze & turn (still follows cursor in reducedMotion per §H)
+    // gaze & turn (still follows cursor in reducedMotion)
     const aKey = d * (1 - c) * 0.85;
     const gxTarget =
       hasCursor && !s.sleeping
@@ -820,7 +820,7 @@ export class PoseController {
     s.turn += (0.7 * s.gaze.x - s.turn) * aTurn;
   }
 
-  // §C.4 Idle micro-motion (breath, tail, blink, ears)
+  // Idle micro-motion (breath, tail, blink, ears)
   private updateIdleMotion(
     dt: number,
     paused: boolean,
@@ -862,7 +862,7 @@ export class PoseController {
       s.earRight += (follow + droop - s.earRight) * aEar;
     }
 
-    // Auto-blink (§C.4.3)
+    // Auto-blink
     if (s.timeSec >= this.nextBlinkSec) {
       this.blinkStartSec = s.timeSec;
       this.nextBlinkSec =

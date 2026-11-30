@@ -10,7 +10,7 @@ interface ToneAssetSpec {
   durationSec: number;
 }
 
-// §F.1 Five built-in WAV slots (silent placeholders under public/assets/)
+// Five built-in synthesized WAV slots under public/assets/
 export const AUDIO_ASSETS: Record<AudioToneKey, ToneAssetSpec> = {
   "mx-blue": {
     url: "./assets/mx-blue.wav",
@@ -81,7 +81,7 @@ class SoundChannel {
       })
       .then((buf) => ctx.decodeAudioData(buf))
       .catch(() => {
-        // Fallback silent buffer (e.g. file:// demo mode) matching exact spec duration
+        // Fallback silent buffer (e.g. file:// demo mode) matching asset duration
         const frames = Math.max(1, Math.round(spec.sampleRate * spec.durationSec));
         return ctx.createBuffer(spec.channels, frames, spec.sampleRate);
       });
@@ -153,7 +153,7 @@ class SoundChannel {
   }
 }
 
-// §F.2 - F.3 Duel voice exclusive channel synced to handover duelStart
+// Duel voice exclusive channel synced to handover duelStart
 class DuelVoiceChannel {
   private ctx: AudioContext | null = null;
   private bufferPromise: Promise<AudioBuffer> | null = null;
@@ -262,7 +262,7 @@ function resolveMouseTone(tone: string): "crisp" | "g502" {
   return tone === "g502" ? "g502" : "crisp";
 }
 
-// §F Complete audio engine (keyboard + mouse + duel voice)
+// Complete audio engine (keyboard + mouse + duel voice)
 export class PetAudioEngine {
   private readonly keyboardChannel = new SoundChannel();
   private readonly mouseChannel = new SoundChannel();
@@ -330,7 +330,7 @@ export class PetAudioEngine {
       if (p.id <= this.seenPulse) continue;
       this.seenPulse = p.id;
 
-      // §F.1 Wheel events never trigger audio
+      // Wheel events never trigger audio
       if (isWheelCode(p.code)) continue;
 
       if (isMouseCode(p.code)) {
@@ -356,7 +356,7 @@ export class PetAudioEngine {
     this.duelChannel.sync(cue, nowPerfMs);
   }
 
-  // Exposed for M3 settings preview
+  // Exposed for settings preview
   previewTone(tone: AudioToneKey, volume = 100): void {
     if (tone === "duel") {
       this.duelChannel.sync(performance.now(), performance.now());

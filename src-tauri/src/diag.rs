@@ -97,7 +97,7 @@ mod tests {
     #[test]
     fn appends_timestamped_line() {
         let dir = std::env::temp_dir().join(format!(
-            "clack-diag-test-{}",
+            "dorami-diag-test-{}",
             std::process::id()
         ));
         let log_path = dir.join("diag.log");
@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn rotates_to_backup_when_exceeding_max_bytes() {
         let dir = std::env::temp_dir().join(format!(
-            "clack-diag-rot-test-{}",
+            "dorami-diag-rot-test-{}",
             std::process::id()
         ));
         let log_path = dir.join("diag.log");

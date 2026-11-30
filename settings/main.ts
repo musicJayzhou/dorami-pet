@@ -8,8 +8,13 @@ async function hideOrCloseSettingsWindow(): Promise<void> {
   const win = getCurrentWindow();
   try {
     await win.hide();
-  } catch {
-    await win.close().catch(() => {});
+  } catch (hideErr) {
+    await diagNote(`settings window hide failed: ${String(hideErr)}`);
+    try {
+      await win.close();
+    } catch (closeErr) {
+      await diagNote(`settings window close fallback failed: ${String(closeErr)}`);
+    }
   }
 }
 

@@ -131,7 +131,7 @@ export class PetApp {
       this.visible = !state.petHidden;
       this.applySettings(state.settings, false);
       await this.checkWindowBounds();
-      await diagNote("M2 canvas pet renderer bootstrapped");
+      await diagNote("canvas pet renderer bootstrapped");
     } catch {
       // keep default settings if state query fails
     }
@@ -144,7 +144,7 @@ export class PetApp {
       const frame = this.pose.receivePayload(payload, Date.now());
       this.audio.receive(frame, this.visible);
 
-      // §C.1 Input catch-up render if last render was > 90 ms ago
+      // Input catch-up render if last render was > 90 ms ago
       const nowPerf = performance.now();
       if (this.visible && nowPerf - this.lastRenderMs > INPUT_CATCHUP_MS) {
         this.renderFrame(nowPerf);
@@ -214,7 +214,7 @@ export class PetApp {
     }
   }
 
-  // §A.1 Window bounds self-check in Tauri runtime (up to 2 retries at 300ms)
+  // Window bounds self-check in Tauri runtime (up to 2 retries at 300ms)
   private async checkWindowBounds(attempt = 0): Promise<void> {
     if (!this.tauri) return;
     if (window.innerWidth >= STAGE_WIDTH - 2 && window.innerHeight >= STAGE_HEIGHT - 2) {
@@ -243,14 +243,14 @@ export class PetApp {
   }
 
   private bindWindowEvents(): void {
-    // §A.1 Resize & DPR sync
+    // Resize & DPR sync
     window.addEventListener("resize", () => {
       this.renderer.resize();
       this.hitSyncer.invalidate();
       this.renderFrame(performance.now());
     });
 
-    // §I.1 Browser visibility change interrupts handover
+    // Browser visibility change interrupts handover
     document.addEventListener("visibilitychange", () => {
       if (!this.tauri && document.hidden) {
         this.handover.interrupt();
@@ -260,7 +260,7 @@ export class PetApp {
       }
     });
 
-    // §G.2 Non-click-through interactions: right-click menu & left-drag > 5px without Ctrl
+    // Non-click-through interactions: right-click menu & left-drag > 5px without Ctrl
     this.canvas.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       if (this.tauri) {
@@ -298,7 +298,7 @@ export class PetApp {
     window.addEventListener("pointercancel", clearDrag);
   }
 
-  // §C.1 Main rAF loop with 60 fps active/handover, 24 fps idle/paused, 0 fps hidden
+  // Main rAF loop with 60 fps active/handover, 24 fps idle/paused, 0 fps hidden
   private scheduleLoop(): void {
     const step = (nowPerf: number) => {
       this.rafId = window.requestAnimationFrame(step);
@@ -337,16 +337,16 @@ export class PetApp {
       paused: this.settings.paused,
     });
 
-    // §F.2 Sync duel voice with handover duelStart
+    // Sync duel voice with handover duelStart
     const duelCue =
       handoverFrame && handoverFrame.playing ? handoverFrame.duelStartMs : null;
     this.audio.syncDuel(duelCue, nowPerf);
 
-    // §I.2 Update aria-label during handover
+    // Update aria-label during handover
     const targetAria =
       handoverFrame && handoverFrame.playing
         ? "正在切换猫咪…"
-        : "Clack Clack Pet Stage";
+        : "Dorami Pet Stage";
     if (this.canvas.getAttribute("aria-label") !== targetAria) {
       this.canvas.setAttribute("aria-label", targetAria);
     }
