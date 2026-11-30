@@ -1,0 +1,25 @@
+# ---- build output ----
+node_modules/
+dist/
+src-tauri/target/
+*.tsbuildinfo
+
+# ---- local evidence & scratch (NOT part of the app) ----
+docs/*.png
+*.log
+*.tmp
+.settings-*.tmp
+
+# ---- never commit upstream proprietary material ----
+# 逆向取证目录含从原版安装包解出的闭源资源，只允许留在本地
+research/
+downloads/
+.agy/
+.tools/
+
+# ---- editor / OS ----
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

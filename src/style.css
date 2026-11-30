@@ -1,0 +1,28 @@
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 564px;
+  height: 480px;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  position: relative;
+}
+
+#pet-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 564px;
+  height: 480px;
+  background: transparent;
+  cursor: default;
+}
+
+body.is-paused #pet-canvas {
+  opacity: 0.92;
+}

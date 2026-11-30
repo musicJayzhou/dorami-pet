@@ -1,0 +1,301 @@
+import type { Settings } from "../../shared/types";
+import {
+  ANCHOR_X,
+  ANCHOR_Y,
+  BREEDS,
+  BUBBLE_KEY_TTL_MS,
+  BUBBLE_WHEEL_TTL_MS,
+  MAX_DPR,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
+  buildRoundedRect,
+  normalizeBreed,
+} from "./constants";
+import {
+  drawArm,
+  drawSeatedHead,
+  drawSeatedTail,
+  drawSeatedTorso,
+} from "./draw-cat";
+import { drawHandoverCat } from "./draw-handover";
+import { drawKeyboard, drawMouse } from "./draw-peripherals";
+import { blendSeatedPose } from "./handover";
+import { isWheelCode } from "./keymap";
+import { effectiveScale } from "./projection";
+import type { HandoverCatState, HandoverFrame, PoseState } from "./types";
+
+// §B.2 Ground shadow radial ellipse (`ws.shadow`)
+function drawGroundShadow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  alpha: number,
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(rx, ry);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  grad.addColorStop(0, `rgba(25, 23, 27, ${alpha})`);
+  grad.addColorStop(1, "rgba(25, 23, 27, 0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// §E.3 Floating key/mouse bubbles (`ws.drawBubbles`)
+function drawBubbles(
+  ctx: CanvasRenderingContext2D,
+  pose: PoseState,
+  nowMs: number,
+): void {
+  if (pose.bubbles.length === 0) return;
+
+  ctx.save();
+  ctx.font = "600 14px -apple-system, 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (const bubble of pose.bubbles) {
+    const t = Math.max(0, (nowMs - bubble.atMs) / 1000);
+    const lifeSec =
+      (isWheelCode(bubble.code) ? BUBBLE_WHEEL_TTL_MS : BUBBLE_KEY_TTL_MS) / 1000;
+    const alpha = Math.min(1, t * 10) * Math.min(1, (lifeSec - t) * 3);
+    if (alpha <= 0.005) continue;
+
+    const x = bubble.x + Math.sin(bubble.id * 2.4) * t * 9;
+    const y = bubble.y - 65 * t;
+    const textW = ctx.measureText(bubble.text).width;
+    const w = Math.max(28, textW + 18);
+    const h = 25;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // 3px drop pill shadow `#595459`
+    ctx.fillStyle = "#595459";
+    ctx.fill(buildRoundedRect(x - w * 0.5, y + 3, w, h, 8));
+
+    // Pill body `#fffdf6` + border `#b0aaab`
+    const body = buildRoundedRect(x - w * 0.5, y, w, h, 8);
+    ctx.fillStyle = "#fffdf6";
+    ctx.fill(body);
+    ctx.strokeStyle = "#b0aaab";
+    ctx.lineWidth = 1.5;
+    ctx.stroke(body);
+
+    // Label `#302d32`
+    ctx.fillStyle = "#302d32";
+    ctx.fillText(bubble.text, x, y + 12);
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+// §C.4.6 Floating sleep "z z" marks (`ws.drawSleep`)
+function drawSleepMarks(
+  ctx: CanvasRenderingContext2D,
+  timeSec: number,
+  reducedMotion: boolean,
+): void {
+  const t = reducedMotion ? 0 : timeSec;
+  const alpha = 0.5 + 0.2 * Math.sin(1.5 * t);
+
+  ctx.save();
+  ctx.fillStyle = "#6d9475";
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.font = "600 15px Georgia, serif";
+  ctx.fillText("z", 283, 134 + 3 * Math.sin(t));
+
+  ctx.font = "600 10px Georgia, serif";
+  ctx.fillText("z", 295, 118 + 3 * Math.sin(t + 1));
+  ctx.restore();
+}
+
+export class PetCanvasRenderer {
+  private readonly ctx: CanvasRenderingContext2D;
+  private dpr = 1;
+  private diagnosticText: string | null = null;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Unable to acquire CanvasRenderingContext2D");
+    }
+    this.ctx = ctx;
+    this.resize();
+  }
+
+  get currentDpr(): number {
+    return this.dpr;
+  }
+
+  setDiagnosticText(text: string | null): void {
+    this.diagnosticText = text;
+  }
+
+  // §A.1 Backing store sync with DPR clamped to 2.5
+  resize(): { width: number; height: number; dpr: number } {
+    this.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const width = Math.round(STAGE_WIDTH * this.dpr);
+    const height = Math.round(STAGE_HEIGHT * this.dpr);
+
+    this.canvas.style.width = `${STAGE_WIDTH}px`;
+    this.canvas.style.height = `${STAGE_HEIGHT}px`;
+
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+    return { width, height, dpr: this.dpr };
+  }
+
+  // §A.2 & §A.5 Exact per-frame transform stack and Z-order
+  draw(
+    pose: PoseState,
+    settings: Settings,
+    handover: HandoverFrame | null,
+    nowMs: number,
+  ): void {
+    const ctx = this.ctx;
+    const bufferScale = this.canvas.width / STAGE_WIDTH;
+    const S = effectiveScale(settings.scale);
+
+    // 1. Clear full logical stage (transparent background)
+    ctx.setTransform(bufferScale, 0, 0, bufferScale, 0, 0);
+    ctx.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+
+    // 2. Apply exact stage pivot transform
+    ctx.save();
+    ctx.translate(ANCHOR_X, ANCHOR_Y);
+    ctx.scale(S, S);
+    ctx.translate(-ANCHOR_X, -ANCHOR_Y);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    const inHandover = Boolean(handover && handover.playing);
+
+    // Determine which cat(s) are standing vs seated
+    let seatedCat: HandoverCatState | null = null;
+    const standingCats: HandoverCatState[] = [];
+
+    if (inHandover && handover) {
+      const candidates = [handover.resident, handover.visitor].filter(
+        (c): c is HandoverCatState => c !== null,
+      );
+      for (const cat of candidates) {
+        if (cat.stand <= 0.001) {
+          seatedCat = cat;
+        } else {
+          standingCats.push(cat);
+        }
+      }
+      standingCats.sort((a, b) => a.y - b.y);
+    }
+
+    // Layer 1: Ground shadows (cat(s) -> keyboard -> mouse)
+    if (inHandover && handover) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(
+        handover.leftEdge,
+        -480,
+        handover.rightEdge - handover.leftEdge,
+        1920,
+      );
+      ctx.clip();
+      const shadowCats = [handover.resident, handover.visitor].filter(
+        (c): c is HandoverCatState => c !== null,
+      );
+      for (const cat of shadowCats) {
+        drawGroundShadow(ctx, cat.x, cat.y, 75, 6, 0.23);
+      }
+      ctx.restore();
+    } else {
+      drawGroundShadow(ctx, 229, 330, 75, 6, 0.23);
+    }
+    drawGroundShadow(ctx, 257, 382, 140, 7, 0.1);
+    drawGroundShadow(ctx, pose.mouse.x - 4, pose.mouse.y + 20, 19, 4.3, 0.2);
+
+    // Layer 2: Standing/walking handover cats (y-sorted, horizontally clipped)
+    if (inHandover && handover && standingCats.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(
+        handover.leftEdge,
+        -480,
+        handover.rightEdge - handover.leftEdge,
+        1920,
+      );
+      ctx.clip();
+      for (const cat of standingCats) {
+        drawHandoverCat(ctx, BREEDS[cat.breed], cat);
+      }
+      ctx.restore();
+    }
+
+    // Prepare seated pose & breed (either normal cat or handover seated cat)
+    const drawSeated = !inHandover || seatedCat !== null;
+    const seatedBreed = seatedCat
+      ? BREEDS[seatedCat.breed]
+      : BREEDS[normalizeBreed(settings.breed)];
+    const seatedPose = seatedCat ? blendSeatedPose(seatedCat, pose) : pose;
+
+    // Layer 3: Seated tail -> Seated torso & hind paws
+    if (drawSeated) {
+      drawSeatedTail(ctx, seatedBreed, seatedPose);
+      drawSeatedTorso(ctx, seatedBreed, seatedPose);
+    }
+
+    // Layer 4: Keyboard
+    drawKeyboard(ctx, pose, settings.showKeyLabels, nowMs);
+
+    // Layer 5: Mouse
+    drawMouse(ctx, pose, nowMs);
+
+    // Layer 6: Seated left arm -> right arm -> seated head
+    if (drawSeated) {
+      drawArm(ctx, seatedBreed, seatedPose, "left");
+      drawArm(ctx, seatedBreed, seatedPose, "right");
+      drawSeatedHead(ctx, seatedBreed, seatedPose);
+    }
+
+    // Layer 7: Floating key bubbles
+    if (
+      !inHandover &&
+      settings.showKeyBubbles &&
+      !pose.privacy &&
+      !pose.systemPrivacy &&
+      !pose.paused
+    ) {
+      drawBubbles(ctx, pose, nowMs);
+    }
+
+    // Layer 8: Sleep "z z"
+    if (!inHandover && pose.sleeping) {
+      drawSleepMarks(ctx, pose.timeSec, settings.reducedMotion);
+    }
+
+    ctx.restore();
+
+    // §A.1 Optional Tauri window-bounds diagnostic text in physical pixel space
+    if (this.diagnosticText) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = "#b3261e";
+      ctx.font = `600 ${Math.round(12 * this.dpr)}px sans-serif`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(this.diagnosticText, 8 * this.dpr, 18 * this.dpr);
+      ctx.restore();
+    }
+  }
+}
