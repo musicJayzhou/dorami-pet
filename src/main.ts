@@ -204,9 +204,10 @@ export class PetApp {
       normalized.scale !== this.settings.scale || normalized.breed !== this.settings.breed;
     this.settings = normalized;
 
+    const nowPerf = performance.now();
     this.pose.configure(normalized);
     this.audio.configure(normalized);
-    this.handover.setBreed(normalized.breed, performance.now(), {
+    this.handover.setBreed(normalized.breed, nowPerf, {
       handoverAnimation: normalized.handoverAnimation,
       visible: this.visible && (this.tauri || !document.hidden),
       reducedMotion: normalized.reducedMotion,
@@ -218,6 +219,10 @@ export class PetApp {
       this.hitSyncer.invalidate();
     }
     this.applyDomFlags();
+
+    if (this.initialized && allowHandover && this.visible && this.handover.playing) {
+      this.renderFrame(nowPerf);
+    }
   }
 
   private setHidden(hidden: boolean): void {

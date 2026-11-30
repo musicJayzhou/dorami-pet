@@ -444,14 +444,14 @@ function drawStandingTail(
     const sway = frac * 4 * cat.stride * Math.sin(cat.step - frac) + bob;
     const baseDroop = isShortCanineCarrot ? (1 - cat.tension) * 5 * frac * tailLen : (1 - cat.tension) * 21 * frac;
     const droopY = howl ? baseDroop * (1 - howl.bodyWeight) : baseDroop;
-    const baseStandX = TAIL_STANDING_PTS[0][0] * bodyLen;
-    const baseStandY = TAIL_STANDING_PTS[0][1] + legShiftY;
+    const baseStandX = (isShortCanineCarrot ? -74 : TAIL_STANDING_PTS[0][0]) * bodyLen;
+    const baseStandY = (isShortCanineCarrot ? -124 : TAIL_STANDING_PTS[0][1]) + legShiftY;
     let dx = (sp[0] - TAIL_STANDING_PTS[0][0]) * tailLen;
     let dy = (sp[1] - TAIL_STANDING_PTS[0][1]) * tailLen;
     if (isShortCanineCarrot) {
       // Short upright slightly forward-canted carrot tail (e.g. Westie)
-      dx = (-14 * frac + 18 * frac * frac) * tailLen;
-      dy = -124 * frac * tailLen;
+      dx = (-16 * frac + 20 * frac * frac) * tailLen;
+      dy = -126 * frac * tailLen;
     } else if (features.tail === "curled") {
       // Curl tail tip forward over back
       dx += frac * frac * 38 * tailLen;

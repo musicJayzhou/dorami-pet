@@ -1277,27 +1277,33 @@ export function drawHead(
   ctx.fillStyle = palette.body;
   ctx.fill(headPath);
 
-  // Coat length cheek fluff accents (medium / long / curly)
-  if (features.coatLength === "long" || features.coatLength === "curly") {
+  // Coat length cheek fluff accents (front/3-4 view only; fades out in side profile so it never crosses jaw)
+  if ((features.coatLength === "long" || features.coatLength === "curly") && o < 0.36) {
     ctx.save();
+    ctx.globalAlpha *= clamp(1 - o * 2.8, 0, 1);
     ctx.fillStyle = palette.body;
     ctx.strokeStyle = palette.outline;
     ctx.lineWidth = 0.95;
     for (const side of [-1, 1] as const) {
-      const cx = side * 52 * hw * (1 - 0.5 * o);
-      const cyPt = 26 * hh;
+      const cx = side * 50 * hw * (1 - 0.5 * o);
+      const cyPt = 33 * hh;
       const tuft = new Path2D();
+      const outerStroke = new Path2D();
       if (features.coatLength === "curly") {
-        tuft.arc(cx, cyPt - 8, 9, 0, Math.PI * 2);
-        tuft.arc(cx + side * 3, cyPt + 4, 10, 0, Math.PI * 2);
+        tuft.arc(cx, cyPt - 6, 8, 0, Math.PI * 2);
+        tuft.arc(cx + side * 2, cyPt + 4, 9, 0, Math.PI * 2);
+        outerStroke.addPath(tuft);
       } else {
-        tuft.moveTo(cx - side * 6, cyPt - 10);
-        tuft.quadraticCurveTo(cx + side * 12, cyPt - 2, cx + side * 8, cyPt + 6);
-        tuft.quadraticCurveTo(cx + side * 13, cyPt + 12, cx - side * 4, cyPt + 18);
+        tuft.moveTo(cx - side * 5, cyPt - 7);
+        tuft.quadraticCurveTo(cx + side * 8, cyPt - 1, cx + side * 6, cyPt + 5);
+        tuft.quadraticCurveTo(cx + side * 9, cyPt + 10, cx - side * 4, cyPt + 14);
         tuft.closePath();
+        outerStroke.moveTo(cx + side * 2, cyPt - 4);
+        outerStroke.quadraticCurveTo(cx + side * 8, cyPt - 1, cx + side * 6, cyPt + 5);
+        outerStroke.quadraticCurveTo(cx + side * 9, cyPt + 10, cx - side * 2, cyPt + 13);
       }
       ctx.fill(tuft);
-      ctx.stroke(tuft);
+      ctx.stroke(outerStroke);
     }
     ctx.restore();
   }
@@ -1794,14 +1800,14 @@ export function drawHead(
 
       const sxFront =
         Math.max(0.45, (Math.cos(p.yaw + side * 0.29) / Math.cos(0.29)) * (1 - 0.1 * E));
-      const sxSide = isNear ? 1.05 : 0.45;
+      const sxSide = isNear ? 1.02 : 0.34;
       const sx = lerp(sxFront, sxSide, o);
-      const browAlpha = side === 1 ? lerp(1, 0.7, o) : 1;
+      const browAlpha = side === 1 ? lerp(1, 0.78, o) : 1;
       const bobY = reduced ? 0 : Math.sin(timeSec * 1.9 + side * 0.7) * 0.55;
 
       // Anchor >= 3*hh above eye upper rim, never colliding with iris or ear base
-      const bx = center[0] + lerp(side * 3.0 * hw, (isNear ? 3.5 : 2.0) * hw, o);
-      const by = center[1] - (irisRy + 4.2 * hh) + bobY;
+      const bx = center[0] + lerp(side * 3.0 * hw, (isNear ? 2.5 : -2.2) * hw, o);
+      const by = center[1] - (irisRy + 3.8 * hh) + bobY;
       // In front view brow fans outward (`side`); in side view it projects forward (+X) over eye
       const dirX = o > 0.5 ? 1 : side;
 

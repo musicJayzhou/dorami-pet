@@ -16,9 +16,9 @@
     "bodyHeight": 0.94,
     "legLength": 0.92,
     "pawScale": 1.06,
-    "earLength": 1.06,
+    "earLength": 1.24,
     "earWidth": 1.06,
-    "tailLength": 0.24,
+    "tailLength": 0.27,
     "tailThickness": 1.15,
     "eyeScale": 1.0
   },
