@@ -140,13 +140,14 @@ export function computeEarGeometry(
     // "pointed" — exact original feline geometry when earLen=1, earWid=1, feline;
     // slightly broader, fuller, outward-canted triangular dog ear for canine
     if (isCanine) {
-      frontOuter = earPt(48, -14);
-      frontOuterBase = earPt(54, -34);
-      frontOuterTip = earPt(51, -59);
-      frontTip = earPt(44, -63);
-      frontInnerTip = earPt(35, -57);
-      frontInnerBase = earPt(23, -38);
-      frontInner = earPt(17, -34);
+      // Outward-canted, softly rounded-tip fluffy terrier ears (matching 01-front-hero.jpg)
+      frontOuter = earPt(47.5, -16);
+      frontOuterBase = earPt(57.0, -33);
+      frontOuterTip = earPt(56.5, -58.5);
+      frontTip = earPt(49.5, -63.5);
+      frontInnerTip = earPt(39.0, -61.5);
+      frontInnerBase = earPt(25.5, -41);
+      frontInner = earPt(17.5, -34);
     } else if (earLen === 1 && earWid === 1 && hw === 1 && hh === 1) {
       frontOuter = point(47.5, -14);
       frontOuterBase = [

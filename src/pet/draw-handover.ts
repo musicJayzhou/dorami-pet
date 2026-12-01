@@ -243,12 +243,12 @@ function deformPoint(
   const isCanine = char.skeleton === "canine";
 
   // Apply bodyLength horizontally (when standing) and chestWidth (when seated)
-  const scaleX = lerp(chestWidth * (isCanine ? 1.12 : 1.0), bodyLength * (isCanine ? 1.06 : 1.0), cat.stand);
+  const scaleX = lerp(chestWidth * (isCanine ? 0.88 : 1.0), bodyLength * (isCanine ? 1.14 : 1.0), cat.stand);
   let sx = x * scaleX;
   let sy = y;
 
   // Apply legLength vertically below belly line y = -82 (keeps feet grounded at y = 0!)
-  const effLegLen = isCanine ? legLength * 0.985 : legLength;
+  const effLegLen = isCanine ? legLength * 1.03 : legLength;
   if (cat.stand > 0.01 && effLegLen !== 1.0) {
     if (sy < -82) {
       sy = sy - 82 * (effLegLen - 1) * cat.stand;
@@ -257,17 +257,28 @@ function deformPoint(
     }
   }
 
-  // Canine limbs +25% thicker around each leg's vertical axis (sturdy terrier legs)
+  // Canine sturdy terrier limbs (+16% thicker around each leg's vertical axis, clean straight columns)
   if (isCanine && cat.stand > 0.05 && y > -82) {
     const legCenter = (isFore ? 37 : -79) * scaleX;
     const legWeight = clamp((y + 82) / 36, 0, 1) * cat.stand;
-    sx = legCenter + (sx - legCenter) * (1 + 0.25 * legWeight);
+    sx = legCenter + (sx - legCenter) * (1 + 0.16 * legWeight);
   }
 
-  // Canine deeper chest keel in standing profile (front-lower torso fuller)
-  if (isCanine && cat.stand > 0.05 && x > 18 && y < -45 && y > -135) {
-    sx += 10 * cat.stand;
-    sy += 8 * cat.stand;
+  // Canine lean athletic standing torso (matching 04-side-standing, 09-running & 13-15 duel stature)
+  if (isCanine && cat.stand > 0.05) {
+    if (y < -112 && x > -88 && x < 64) {
+      // Flatten arched feline back hump into a sleek level terrier topline around y ~ -136
+      const targetBack = -136;
+      const blendBack = clamp((-112 - y) / 34, 0, 1) * cat.stand;
+      sy = lerp(sy, Math.max(sy, targetBack + (sy - targetBack) * 0.22), blendBack);
+    } else if (y > -92 && y < -56 && x > -56 && x < 28) {
+      // Clean athletic tuck-up along belly underline between fore & hind legs
+      sy -= 6 * cat.stand;
+    } else if (x > 28 && y < -48 && y > -126) {
+      // Trim front brisket/chest depth so running/standing profile stays light & wiry
+      sx -= 4 * cat.stand;
+      sy -= 3 * cat.stand;
+    }
   }
 
   // Howl chest lift (upper torso y < -82 only; feet at y >= -82 stay grounded at y = 0!)
@@ -441,8 +452,8 @@ function drawStandingTail(
 
   const absHead = Math.abs(cat.heading);
   const bob = (12 * cat.crouch - 2.4 * cat.stride * Math.sin(cat.step) ** 2) * cat.stand;
-  const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.06 : 1.0);
-  const effLegLen = char.skeleton === "canine" ? proportions.legLength * 0.985 : proportions.legLength;
+  const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.14 : 1.0);
+  const effLegLen = char.skeleton === "canine" ? proportions.legLength * 1.03 : proportions.legLength;
   const legShiftY = -82 * (effLegLen - 1) * cat.stand;
   const howl = cat.howl ?? null;
   const isShortCanineCarrot =
@@ -454,13 +465,13 @@ function drawStandingTail(
     const baseDroop = isShortCanineCarrot ? (1 - cat.tension) * 5 * frac * tailLen : (1 - cat.tension) * 21 * frac;
     const droopY = howl ? baseDroop * (1 - howl.bodyWeight) : baseDroop;
     const baseStandX = (isShortCanineCarrot ? -74 : TAIL_STANDING_PTS[0][0]) * bodyLen;
-    const baseStandY = (isShortCanineCarrot ? -124 : TAIL_STANDING_PTS[0][1]) + legShiftY;
+    const baseStandY = (isShortCanineCarrot ? -116 : TAIL_STANDING_PTS[0][1]) + legShiftY;
     let dx = (sp[0] - TAIL_STANDING_PTS[0][0]) * tailLen;
     let dy = (sp[1] - TAIL_STANDING_PTS[0][1]) * tailLen;
     if (isShortCanineCarrot) {
-      // Short upright slightly forward-canted carrot tail (e.g. Westie)
-      dx = (-16 * frac + 20 * frac * frac) * tailLen;
-      dy = -126 * frac * tailLen;
+      // Short upright, slightly forward-canted carrot tail (matching 06-back-view.jpg & 08-top-down.jpg)
+      dx = (-3 * frac + 20 * frac * frac) * tailLen;
+      dy = -124 * frac * tailLen;
     } else if (features.tail === "curled") {
       // Curl tail tip forward over back
       dx += frac * frac * 38 * tailLen;
@@ -678,16 +689,17 @@ export function drawHandoverCat(
 
   // 5. Head (interpolated front -> side profile, with howl neck-pivot tilt & open jaw)
   const bob = (12 * cat.crouch - 2.4 * cat.stride * Math.sin(cat.step) ** 2) * cat.stand;
-  const effLegLen = char.skeleton === "canine" ? proportions.legLength * 0.985 : proportions.legLength;
+  const effLegLen = char.skeleton === "canine" ? proportions.legLength * 1.03 : proportions.legLength;
   const legShiftY = -82 * (effLegLen - 1) * cat.stand;
-  const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.06 : 1.0);
+  const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.14 : 1.0);
+  const canineNeckLift = char.skeleton === "canine" ? -10 * cat.stand : 0;
   const howl = cat.howl ?? null;
   const topGuardY = howl ? clamp((howl.headTiltDeg - 35) / 20, 0, 1) * 8 : 0;
   const chestLiftY = howl ? -10 * howl.chestLift + howl.breathY : 0;
   const headX = lerp(0, 60 * bodyLen, sideBlend) + cat.lean * 7 + (howl ? 4 * howl.chestLift : 0);
-  const headY = lerp(-204, cat.headHeightOffset, cat.stand) + bob + legShiftY + chestLiftY + topGuardY;
+  const headY = lerp(-204, cat.headHeightOffset, cat.stand) + canineNeckLift + bob + legShiftY + chestLiftY + topGuardY;
   const neckX = lerp(0, 42 * bodyLen, sideBlend) + (howl ? 4 * howl.chestLift : 0);
-  const neckY = lerp(-168, -148, cat.stand) + bob + legShiftY + chestLiftY + topGuardY;
+  const neckY = lerp(-168, -148, cat.stand) + canineNeckLift + bob + legShiftY + chestLiftY + topGuardY;
   const localYaw = dir * cat.look * 0.44 * (1 - sideBlend * 0.5);
   const howlClosed = howl ? lerp(0, 0.65, clamp(howl.headTiltDeg / 38, 0, 1)) : 0;
 

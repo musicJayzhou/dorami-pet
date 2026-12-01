@@ -133,12 +133,12 @@ export function shoulderAnchor(
 ): Point2D {
   const isCanine = char?.skeleton === "canine";
   const chestScale = char
-    ? char.proportions.chestWidth * (isCanine ? 1.12 : 1.0)
+    ? char.proportions.chestWidth * (isCanine ? 0.88 : 1.0)
     : 1.0;
   const bodyHeight = char ? char.proportions.bodyHeight : 1.0;
-  // Canine sits upright with vertical supporting forelegs & lifted chest shoulders
+  // Canine sits upright with close vertical supporting forelegs under lean chest
   const baseX = isCanine
-    ? 231 + (side === "left" ? -25.5 : 26.5) * (0.7 + 0.3 * chestScale)
+    ? 231 + (side === "left" ? -25.5 : 26.0) * (0.7 + 0.3 * chestScale)
     : 231 + (side === "left" ? -31 : 34) * chestScale;
   const baseY = 330 - (330 - (isCanine ? 198 : 211)) * bodyHeight;
   const m = spineWeight(baseY);
