@@ -1170,31 +1170,43 @@ export function drawHead(
   // Side profile snout projection for canine / snouted characters (+50% forward protrusion)
   const snoutOutX = hasSnout ? (isLongSnout ? 36 : 24) : 0;
 
-  const startX = mix2(sc(contour(-46.5, 41.5, 5)), [-34 * hw, 47 * hh]);
+  // Canine face shape: -12% narrower cheek/jaw, lowered cheek peak (less round cat puff),
+  // -10% flatter squared crown
+  const jawW = isCanine ? 0.88 : 1.0;
+  const startX = mix2(
+    sc(contour(-46.5 * jawW, isCanine ? 43.5 : 41.5, 5)),
+    [-34 * hw, 47 * hh],
+  );
   const leftCheekCtrl = mix2(
-    sc(contour(isCanine ? -60 : -58, isCanine ? 26 : 25, 0)),
+    sc(contour((isCanine ? -60 : -58) * jawW, isCanine ? 33 : 25, 0)),
     [-52 * hw, 37 * hh],
   );
-  const crownCtrl = mix2(sc(proj.crownControl), [-2 * hw, -38 * hh]);
+  const crownCtrl = mix2(
+    sc(isCanine ? contour(0, -34.2, -9) : proj.crownControl),
+    [-2 * hw, (isCanine ? -34.2 : -38) * hh],
+  );
   const rightCheekCtrl = mix2(
-    sc(contour(isCanine ? 59 : 57, isCanine ? 24 : 23, 0)),
+    sc(contour((isCanine ? 59 : 57) * jawW, isCanine ? 31.5 : 23, 0)),
     [(46 + snoutOutX * 0.45) * hw, (hasSnout ? 4 : -4) * hh],
   );
   const rightCheekEnd = mix2(
-    sc(contour(46.5, 40, 5)),
+    sc(contour(46.5 * jawW, isCanine ? 42.5 : 40, 5)),
     [
       (39 + snoutOutX) * hw,
       (hasSnout ? lerp(28.5, 23.5, jawOpenFactor) : 24) * hh,
     ],
   );
   const chinCtrl1 = mix2(
-    sc(contour(34, isCanine ? 59 : 55, 12)),
+    sc(contour(isCanine ? 29 : 34, isCanine ? 56 : 55, 12)),
     [
       lerp(33 + snoutOutX * 0.65, 24, jawOpenFactor) * hw,
       lerp(46, 35, jawOpenFactor) * hh,
     ],
   );
-  const chinCtrl2 = mix2(sc(contour(-32, isCanine ? 60 : 57, 12)), [-13 * hw, 51 * hh]);
+  const chinCtrl2 = mix2(
+    sc(contour(isCanine ? -28 : -32, isCanine ? 57 : 57, 12)),
+    [-13 * hw, 51 * hh],
+  );
 
   ctx.save();
   if (howlTiltRad !== 0 && p.neckPivotX !== undefined && p.neckPivotY !== undefined) {
@@ -1290,8 +1302,8 @@ export function drawHead(
   ctx.fillStyle = palette.body;
   ctx.fill(headPath);
 
-  // Coat length cheek fluff accents (front/3-4 view only; fades out in side profile so it never crosses jaw)
-  if ((features.coatLength === "long" || features.coatLength === "curly") && o < 0.36) {
+  // Coat length cheek fluff accents (non-canine front/3-4 view only; canines use drooping beard fluff)
+  if (!isCanine && (features.coatLength === "long" || features.coatLength === "curly") && o < 0.36) {
     ctx.save();
     ctx.globalAlpha *= clamp(1 - o * 2.8, 0, 1);
     ctx.fillStyle = palette.body;
@@ -1688,9 +1700,9 @@ export function drawHead(
   const tiltComp =
     tension * 22 * (Math.abs(mat.d) > 1e-4 ? mat.b / mat.d : 0);
 
-  // Canine eyes: -30% smaller diameter, -15% closer horizontally, shifted downward & forward
+  // Canine eyes: -30% smaller diameter, -15% closer horizontally, lowered to sit along snout top (+4.5)
   const eyeScale = proportions.eyeScale * (isCanine ? 0.574 : 1.0);
-  const eyeYShift = isCanine ? 2.5 : 0;
+  const eyeYShift = isCanine ? 4.5 : 0;
   const eyeFrontX = isCanine ? 18.7 : 23;
   let irisRx = 16.4;
   let irisRy = 14.7;
@@ -1799,12 +1811,14 @@ export function drawHead(
   }
 
   // 4b) Eyebrows (v1.1: subtle / bushy / arched, inside head transform stack)
-  // Canine bushy brows: +80% protrusion, filled with body darkened 25% for clear terrier ridge
+  // Canine bushy brows: 4 short-arc stroke-only tufts (body darkened 8%, no solid fill blob)
+  // angling outward & upward past brow silhouette, with faint 12%-darkened alpha=0.25 bottom shadow.
   if (features.eyebrows !== "none") {
     const timeSec = p.timeSec ?? 0;
     const reduced = Boolean(p.reducedMotion);
-    const browFill = isCanine ? blendHex(palette.body, "#000000", 0.25) : palette.body;
-    const browStroke = isCanine ? blendHex(palette.body, "#000000", 0.42) : palette.outline;
+    const browStrokeColor = isCanine ? blendHex(palette.body, "#000000", 0.08) : palette.body;
+    const browShadowColor = blendHex(palette.body, "#000000", 0.12);
+    const browContourColor = isCanine ? blendHex(palette.body, "#000000", 0.24) : palette.outline;
     for (const side of [-1, 1] as const) {
       const E = Math.max(0, side * S);
       const isNear = side < 0;
@@ -1818,14 +1832,13 @@ export function drawHead(
 
       const sxFront =
         Math.max(0.45, (Math.cos(p.yaw + side * 0.29) / Math.cos(0.29)) * (1 - 0.1 * E));
-      const sxSide = isNear ? 0.96 : 0.26;
+      const sxSide = isNear ? 0.92 : 0.28;
       const sx = lerp(sxFront, sxSide, o);
       const browAlpha = side === 1 ? lerp(1, 0.72, o) : 1;
       const bobY = reduced ? 0 : Math.sin(timeSec * 1.9 + side * 0.7) * 0.55;
 
-      // Anchor cleanly above upper eye rim (protruding terrier brow ridge with full eyes visible beneath)
-      const bx = center[0] + lerp(side * (isCanine ? 4.2 : 3.0) * hw, (isNear ? 2.8 : -3.8) * hw, o);
-      const by = center[1] - (irisRy + (isCanine ? 9.6 : 3.8) * hh) + bobY;
+      const bx = center[0] + lerp(side * (isCanine ? 3.5 : 3.0) * hw, (isNear ? 2.5 : -2.5) * hw, o);
+      const by = center[1] - (irisRy + (isCanine ? 6.2 : 3.8) * hh) + bobY;
       const dirX = o > 0.5 ? 1 : side;
 
       ctx.save();
@@ -1835,53 +1848,77 @@ export function drawHead(
         features.eyebrows === "arched"
           ? -dirX * 0.22
           : features.eyebrows === "bushy"
-            ? -dirX * (isCanine ? 0.12 : 0.08) * (1 - o)
+            ? -dirX * (isCanine ? 0.14 : 0.08) * (1 - o)
             : -dirX * 0.06;
       ctx.rotate(tiltAngle);
 
-      if (features.eyebrows === "bushy") {
-        // Canine: +80% protruding 5-arc heavy terrier "old-man eyebrows"
-        const protrude = isCanine ? 1.8 : 1.0;
-        const bw = (isCanine ? 23.5 : 20.5) * hw * sx;
-        const bh = 9.8 * (1 + 0.52 * (protrude - 1)) * hh; // +42% height, +80% outward overhang
-        const outBoost = isCanine ? 1.24 : 1.0;
-        const tuft = new Path2D();
-        tuft.moveTo(-dirX * bw * 0.68, bh * 0.34);
-        // Arc 1: inner heavy fluff
-        tuft.quadraticCurveTo(-dirX * bw * 0.62, -bh * 0.84, -dirX * bw * 0.24, -bh * 0.94);
-        // Arc 2: mid-crown high fluff
-        tuft.quadraticCurveTo(dirX * bw * 0.05, -bh * 1.32, dirX * bw * 0.3, -bh * 0.96);
-        // Arc 3: outer-upper fluff
-        tuft.quadraticCurveTo(dirX * bw * 0.7 * outBoost, -bh * 1.12, dirX * bw * 0.84 * outBoost, -bh * 0.48);
-        // Arc 4: outer protruding terrier overhang
-        tuft.quadraticCurveTo(dirX * bw * 1.26 * outBoost, -bh * 0.16, dirX * bw * 1.06 * outBoost, bh * 0.3);
-        // Arc 5: lower fluffy fringe overhanging upper eyelid
-        tuft.quadraticCurveTo(dirX * bw * 0.62 * outBoost, bh * 0.68, dirX * bw * 0.15, bh * 0.52);
-        tuft.quadraticCurveTo(-dirX * bw * 0.32, bh * 0.6, -dirX * bw * 0.68, bh * 0.34);
-        tuft.closePath();
+      if (features.eyebrows === "bushy" && isCanine) {
+        // Stroke-only 4-arc terrier brow hair cluster (no filled patch/blob)
+        const bw = 20.5 * hw * sx;
+        const bh = 8.6 * hh;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
 
-        // Depth shadow directly beneath brow awning
+        // 1. Faint underside fluff shadow (body -12%, alpha 0.25)
         ctx.save();
-        ctx.translate(0, isCanine ? 2.4 : 1.8);
-        ctx.fillStyle = isCanine ? "rgba(32, 22, 16, 0.18)" : "rgba(40, 26, 16, 0.11)";
-        ctx.fill(tuft);
+        ctx.globalAlpha *= 0.25;
+        ctx.strokeStyle = browShadowColor;
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.moveTo(-dirX * bw * 0.52, bh * 0.28);
+        ctx.quadraticCurveTo(dirX * bw * 0.18, bh * 0.02, dirX * bw * 0.98, bh * 0.22);
+        ctx.stroke();
         ctx.restore();
 
-        ctx.fillStyle = browFill;
-        ctx.fill(tuft);
-        ctx.strokeStyle = browStroke;
-        ctx.lineWidth = isCanine ? 1.35 : 1.25;
-        ctx.stroke(tuft);
+        // 4 short arcs curving obliquely outward-and-upward (protruding past brow contour)
+        const arcs: readonly (readonly [number, number, number, number, number, number, number])[] = [
+          // [x0, y0, cx, cy, x1, y1, lw]
+          [-0.56, 0.25, -0.34, -0.52, -0.02, -0.68, 2.3],
+          [-0.24, 0.16, 0.08, -0.78, 0.44, -0.82, 2.5],
+          [0.08, 0.12, 0.52, -0.76, 0.96, -0.48, 2.4],
+          [0.36, 0.18, 0.88, -0.34, 1.24, -0.04, 2.1],
+        ];
 
-        // Internal short-arc fur ticks accentuating the multi-arc tuft cluster
-        ctx.beginPath();
-        ctx.moveTo(-dirX * bw * 0.22, -bh * 0.22);
-        ctx.quadraticCurveTo(-dirX * bw * 0.04, -bh * 0.76, dirX * bw * 0.16, -bh * 0.26);
-        ctx.moveTo(dirX * bw * 0.26, -bh * 0.18);
-        ctx.quadraticCurveTo(dirX * bw * 0.56 * outBoost, -bh * 0.62, dirX * bw * 0.72 * outBoost, -bh * 0.02);
-        ctx.globalAlpha *= 0.55;
-        ctx.lineWidth = 1.05;
-        ctx.stroke();
+        // 2. Delicate contour backing (gives crisp readable outline on off-white fur without color patch)
+        ctx.save();
+        ctx.globalAlpha *= 0.78;
+        ctx.strokeStyle = browContourColor;
+        for (const [x0, y0, cx, cy, x1, y1, lw] of arcs) {
+          ctx.lineWidth = lw + 1.05;
+          ctx.beginPath();
+          ctx.moveTo(dirX * bw * x0, bh * y0);
+          ctx.quadraticCurveTo(dirX * bw * cx, bh * cy, dirX * bw * x1, bh * y1);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 3. Main brow hair strokes (body darkened 8%, stroke only — no fill)
+        ctx.strokeStyle = browStrokeColor;
+        for (const [x0, y0, cx, cy, x1, y1, lw] of arcs) {
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(dirX * bw * x0, bh * y0);
+          ctx.quadraticCurveTo(dirX * bw * cx, bh * cy, dirX * bw * x1, bh * y1);
+          ctx.stroke();
+        }
+      } else if (features.eyebrows === "bushy") {
+        // Non-canine bushy brow
+        const bw = 20.5 * hw * sx;
+        const bh = 9.8 * hh;
+        const tuft = new Path2D();
+        tuft.moveTo(-dirX * bw * 0.66, bh * 0.28);
+        tuft.quadraticCurveTo(-dirX * bw * 0.56, -bh * 0.76, -dirX * bw * 0.22, -bh * 0.88);
+        tuft.quadraticCurveTo(dirX * bw * 0.04, -bh * 1.24, dirX * bw * 0.26, -bh * 0.92);
+        tuft.quadraticCurveTo(dirX * bw * 0.62, -bh * 1.02, dirX * bw * 0.76, -bh * 0.44);
+        tuft.quadraticCurveTo(dirX * bw * 1.12, -bh * 0.14, dirX * bw * 0.96, bh * 0.24);
+        tuft.quadraticCurveTo(dirX * bw * 0.52, bh * 0.56, dirX * bw * 0.12, bh * 0.44);
+        tuft.quadraticCurveTo(-dirX * bw * 0.3, bh * 0.52, -dirX * bw * 0.66, bh * 0.28);
+        tuft.closePath();
+        ctx.fillStyle = palette.body;
+        ctx.fill(tuft);
+        ctx.strokeStyle = palette.outline;
+        ctx.lineWidth = 1.25;
+        ctx.stroke(tuft);
       } else if (features.eyebrows === "arched") {
         const bw = 16.5 * hw * sx;
         const bh = 7.2 * hh;
@@ -1891,9 +1928,9 @@ export function drawHead(
         arch.quadraticCurveTo(dirX * bw * 0.85, bh * 0.12, dirX * bw * 0.58, bh * 0.22);
         arch.quadraticCurveTo(0, -bh * 0.45, -dirX * bw * 0.55, bh * 0.55);
         arch.closePath();
-        ctx.fillStyle = browFill;
+        ctx.fillStyle = browStrokeColor;
         ctx.fill(arch);
-        ctx.strokeStyle = browStroke;
+        ctx.strokeStyle = browContourColor;
         ctx.lineWidth = 1.25;
         ctx.stroke(arch);
       } else {
@@ -1905,9 +1942,9 @@ export function drawHead(
         sub.quadraticCurveTo(0, -bh * 0.75, dirX * bw * 0.65, bh * 0.15);
         sub.quadraticCurveTo(0, -bh * 0.15, -dirX * bw * 0.6, bh * 0.25);
         sub.closePath();
-        ctx.fillStyle = browFill;
+        ctx.fillStyle = browStrokeColor;
         ctx.fill(sub);
-        ctx.strokeStyle = browStroke;
+        ctx.strokeStyle = browContourColor;
         ctx.lineWidth = 1.05;
         ctx.stroke(sub);
       }
@@ -2141,10 +2178,140 @@ export function drawHead(
     const howlLift = jawOpenFactor * 9.0 * hh;
     const puffSnap = tension > 0 ? smoothstep(Math.min(1, tension * 8)) : 0;
 
-    if (isCanine) {
-      // 3-layer fan tuft descriptor: [layerIdx, originY, droopY, lengthRatio, archCurve, lineWidth]
-      // Layer 0 (upper fan: 3 strands), Layer 1 (mid main fan: 4 strands), Layer 2 (lower beard fan: 4 strands)
-      // Total: 11 strands per side; exterior protruding strands are cleanly separated vertically (>=4.5px)
+    const useCanineDroopingBeard =
+      isCanine &&
+      (style === "drooping" || (style === "long" && features.coatLength === "long"));
+
+    if (useCanineDroopingBeard) {
+      // Fluffy white downward-draping 3-layer terrier beard (络腮胡):
+      // Layer 0 (upper cheek drape: 4 strands), Layer 1 (mid beard drape: 5 strands),
+      // Layer 2 (lower chin-beard drape: 4 strands) = 13 strands/side (4-5 per layer).
+      // Bright white (#FFFFFF / palette.belly) with soft volume shadow & delicate contour,
+      // tips flick slightly outward past narrowed jawline (>=4 exterior connected comps),
+      // and sweep cleanly back/up away from open jaw during howl.
+      const droopBoost = style === "drooping" ? 1.12 : 1.0;
+      const howlPull = jawOpenFactor;
+      const beardWhite = palette.belly || "#ffffff";
+      const beardContour = blendHex(palette.body, "#000000", 0.18);
+      const beardShadow = blendHex(palette.body, "#000000", 0.14);
+
+      // Descriptor: [layer, startX, startY, ctrlX, ctrlY, tipX, tipY, lineWidth]
+      // Graceful outward-arch -> downward-drape -> soft outward-flick J-curves (fluffy terrier beard)
+      // Ordered back-to-front (Layer 2 -> Layer 1 -> Layer 0), 4-5 strands per layer = 13/side
+      const beardStrands: readonly (readonly [number, number, number, number, number, number, number, number])[] = [
+        // Layer 2: lower chin-beard fringe (4 strands, soft curved downward drape below chin)
+        [2, 10.5, 32.5, 13.5, 45.5, 21.0, 54.5, 1.85],
+        [2, 14.5, 32.0, 21.0, 46.5, 30.5, 56.5, 2.0],
+        [2, 18.0, 31.0, 28.5, 46.0, 40.0, 54.5, 1.95],
+        [2, 21.0, 29.8, 36.5, 44.0, 49.5, 50.0, 1.8],
+        // Layer 1: mid main beard drape (5 strands, outward arch then downward drape + outward flick)
+        [1, 15.5, 27.5, 24.5, 40.0, 36.0, 49.5, 2.05],
+        [1, 18.5, 26.5, 32.5, 38.5, 47.0, 46.5, 2.15],
+        [1, 21.0, 25.5, 40.0, 35.5, 57.5, 42.5, 1.9],
+        [1, 22.5, 24.5, 44.5, 31.5, 61.5, 36.0, 1.75],
+        [1, 16.5, 29.0, 20.5, 43.0, 28.5, 53.0, 1.9],
+        // Layer 0: upper muzzle-cheek drape (4 strands, cascading from nose side down & out)
+        [0, 17.5, 22.2, 38.5, 23.0, 58.0, 29.5, 1.75],
+        [0, 19.5, 23.2, 39.0, 28.0, 52.5, 34.5, 1.9],
+        [0, 18.5, 24.5, 32.5, 32.5, 43.5, 41.5, 2.0],
+        [0, 16.0, 25.5, 25.0, 35.5, 33.5, 46.0, 1.85],
+      ];
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      for (const side of [-1, 1] as const) {
+        const sideAlpha = side === 1 ? lerp(1, 0.42, o) : 1;
+        if (sideAlpha <= 0.01) continue;
+
+        ctx.save();
+        ctx.globalAlpha *= sideAlpha;
+
+        const computed = beardStrands.map((st, idx) => {
+          const [layer, sx0, sy0, cx0, cy0, tx0, ty0, lw] = st;
+          const sway = reduced
+            ? 0
+            : Math.sin(timeSec * 1.9 + side * 0.8 + idx * 0.75) * (0.65 + layer * 0.22);
+
+          const dyCtrl = (cy0 - sy0) * droopBoost;
+          const dyTip = (ty0 - sy0) * droopBoost;
+          const f0 = sc(project(side * sx0, sy0 + 3.0 * p.keyboardReady, 34));
+          const f1 = sc(project(side * cx0, sy0 + dyCtrl + 3.0 * p.keyboardReady, 38));
+          const f2 = sc(project(side * tx0, sy0 + dyTip + 3.0 * p.keyboardReady + sway, 40));
+
+          // Side-view drooping terrier beard: soft curved drape from upper muzzle cheek behind nose;
+          // sweeps smoothly back/up along cheek during howl so open mouth & jaw stay 100% clear
+          const sBaseX = (31 + snoutOutX * (side < 0 ? 0.50 : 0.72) - layer * 2.8 + (idx % 3) * 2.0 - 4.5 * howlPull) * hw;
+          const sBaseY = (17.5 + layer * 1.4 + (idx % 3) * 0.65 - 2.0 * howlPull) * hh;
+          const droopSide = (11.5 + layer * 4.2 + (idx % 3) * 2.6) * droopBoost * (1 - 0.62 * howlPull);
+          const backSweep = (side < 0 ? -1 : 0.22) * (10 + layer * 4.2 + (idx % 3) * 3.2 + 12 * howlPull);
+          const liftSide = howlPull * 7.5;
+
+          const s0: [number, number] = [sBaseX, sBaseY];
+          const s1: [number, number] = [
+            sBaseX + backSweep * 0.35 * hw,
+            sBaseY + (droopSide * 0.78 - liftSide * 0.5) * hh,
+          ];
+          const s2: [number, number] = [
+            sBaseX + backSweep * hw,
+            sBaseY + (droopSide - liftSide) * hh + sway,
+          ];
+
+          let w0 = mix2(f0, s0);
+          const w1 = mix2(f1, s1);
+          const w2 = mix2(f2, s2);
+
+          if (puffAnchor && puffSnap > 0) {
+            w0 = [
+              lerp(w0[0], puffAnchor[0] + side * 6 * (1 - o * 0.5), puffSnap),
+              lerp(w0[1], puffAnchor[1] + (layer - 1) * 3, puffSnap),
+            ];
+          }
+          return { w0, w1, w2, lw };
+        });
+
+        // Pass 1: Soft outer volume shadow (suggests fluffy beard volume, no solid dark block)
+        ctx.save();
+        ctx.globalAlpha *= 0.2;
+        ctx.strokeStyle = beardShadow;
+        for (const { w0, w1, w2, lw } of computed) {
+          ctx.lineWidth = lw + 1.25;
+          ctx.beginPath();
+          ctx.moveTo(w0[0] + side * 1.1, w0[1] + 2.0);
+          ctx.quadraticCurveTo(w1[0] + side * 1.3, w1[1] + 2.2, w2[0] + side * 1.3, w2[1] + 2.2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Pass 2: Delicate pale contour so bright white beard separates softly from #f2f0ec coat
+        ctx.save();
+        ctx.globalAlpha *= 0.32;
+        ctx.strokeStyle = beardContour;
+        for (const { w0, w1, w2, lw } of computed) {
+          ctx.lineWidth = lw + 0.85;
+          ctx.beginPath();
+          ctx.moveTo(w0[0], w0[1]);
+          ctx.quadraticCurveTo(w1[0], w1[1], w2[0], w2[1]);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Pass 3: Bright white fluffy drooping beard strands (#ffffff / palette.belly)
+        ctx.strokeStyle = beardWhite;
+        for (const { w0, w1, w2, lw } of computed) {
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(w0[0], w0[1]);
+          ctx.quadraticCurveTo(w1[0], w1[1], w2[0], w2[1]);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (isCanine) {
+      // Lighter outward canine whiskers for `short` or non-long-coat `long`
       const fanStrands: readonly (readonly [number, number, number, number, number, number])[] =
         style === "short"
           ? [
@@ -2156,18 +2323,15 @@ export function drawHead(
               [2, 26.0, 15.0, 0.58, 3.5, 1.2],
             ]
           : [
-              // Layer 0: upper fan (3 strands, staggered length)
               [0, 13.5, -10.0, 0.92, -4.5, 1.4],
               [0, 14.8, -6.5, 0.56, -3.2, 1.2],
               [0, 16.0, -3.5, 0.44, -2.0, 1.15],
-              // Layer 1: mid main fan (4 strands, 2 long outer + 2 shorter inner fluff)
               [1, 18.2, -1.0, 1.06, -2.2, 1.6],
               [1, 19.5, 2.0, 0.54, -0.8, 1.25],
               [1, 21.0, 5.5, 1.02, 0.8, 1.55],
               [1, 22.2, 8.2, 0.52, 1.6, 1.2],
-              // Layer 2: lower beard fan (4 strands, 2 sweeping outer + 2 inner beard fluff)
               [2, 24.5, 12.2, 0.96, 3.2, 1.5],
-              [2, 25.8, 15.5, 0.50, 4.0, 1.2],
+              [2, 25.8, 15.5, 0.5, 4.0, 1.2],
               [2, 27.2, 19.2, 0.86, 5.0, 1.4],
               [2, 28.4, 21.5, 0.46, 5.4, 1.15],
             ];
