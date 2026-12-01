@@ -248,12 +248,20 @@ function deformPoint(
   let sy = y;
 
   // Apply legLength vertically below belly line y = -82 (keeps feet grounded at y = 0!)
-  if (cat.stand > 0.01 && legLength !== 1.0) {
+  const effLegLen = isCanine ? legLength * 0.985 : legLength;
+  if (cat.stand > 0.01 && effLegLen !== 1.0) {
     if (sy < -82) {
-      sy = sy - 82 * (legLength - 1) * cat.stand;
+      sy = sy - 82 * (effLegLen - 1) * cat.stand;
     } else {
-      sy = sy * lerp(1, legLength, cat.stand);
+      sy = sy * lerp(1, effLegLen, cat.stand);
     }
+  }
+
+  // Canine limbs +25% thicker around each leg's vertical axis (sturdy terrier legs)
+  if (isCanine && cat.stand > 0.05 && y > -82) {
+    const legCenter = (isFore ? 37 : -79) * scaleX;
+    const legWeight = clamp((y + 82) / 36, 0, 1) * cat.stand;
+    sx = legCenter + (sx - legCenter) * (1 + 0.25 * legWeight);
   }
 
   // Canine deeper chest keel in standing profile (front-lower torso fuller)
@@ -434,7 +442,8 @@ function drawStandingTail(
   const absHead = Math.abs(cat.heading);
   const bob = (12 * cat.crouch - 2.4 * cat.stride * Math.sin(cat.step) ** 2) * cat.stand;
   const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.06 : 1.0);
-  const legShiftY = -82 * (proportions.legLength - 1) * cat.stand;
+  const effLegLen = char.skeleton === "canine" ? proportions.legLength * 0.985 : proportions.legLength;
+  const legShiftY = -82 * (effLegLen - 1) * cat.stand;
   const howl = cat.howl ?? null;
   const isShortCanineCarrot =
     char.skeleton === "canine" && features.tail === "fluffy" && tailLen <= 0.45;
@@ -669,7 +678,8 @@ export function drawHandoverCat(
 
   // 5. Head (interpolated front -> side profile, with howl neck-pivot tilt & open jaw)
   const bob = (12 * cat.crouch - 2.4 * cat.stride * Math.sin(cat.step) ** 2) * cat.stand;
-  const legShiftY = -82 * (proportions.legLength - 1) * cat.stand;
+  const effLegLen = char.skeleton === "canine" ? proportions.legLength * 0.985 : proportions.legLength;
+  const legShiftY = -82 * (effLegLen - 1) * cat.stand;
   const bodyLen = proportions.bodyLength * (char.skeleton === "canine" ? 1.06 : 1.0);
   const howl = cat.howl ?? null;
   const topGuardY = howl ? clamp((howl.headTiltDeg - 35) / 20, 0, 1) * 8 : 0;

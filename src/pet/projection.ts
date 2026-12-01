@@ -131,12 +131,16 @@ export function shoulderAnchor(
   side: Side,
   char?: ResolvedCharacter,
 ): Point2D {
+  const isCanine = char?.skeleton === "canine";
   const chestScale = char
-    ? char.proportions.chestWidth * (char.skeleton === "canine" ? 1.12 : 1.0)
+    ? char.proportions.chestWidth * (isCanine ? 1.12 : 1.0)
     : 1.0;
   const bodyHeight = char ? char.proportions.bodyHeight : 1.0;
-  const baseX = 231 + (side === "left" ? -31 : 34) * chestScale;
-  const baseY = 330 - (330 - 211) * bodyHeight;
+  // Canine sits upright with vertical supporting forelegs & lifted chest shoulders
+  const baseX = isCanine
+    ? 231 + (side === "left" ? -25.5 : 26.5) * (0.7 + 0.3 * chestScale)
+    : 231 + (side === "left" ? -31 : 34) * chestScale;
+  const baseY = 330 - (330 - (isCanine ? 198 : 211)) * bodyHeight;
   const m = spineWeight(baseY);
   return {
     x: baseX + pose.trunk.x * m,
@@ -166,14 +170,26 @@ export function elbowControl(
   paw: Point2D;
   grip: number;
 } {
+  const isCanine = char?.skeleton === "canine";
   const start = shoulderAnchor(pose, side, char);
-  const paw: Point2D = side === "left" ? pose.left : pose.right;
+  const rawPaw: Point2D = side === "left" ? pose.left : pose.right;
   const restY = PAW_REST[side].y;
-  const o = pose.keyboardReady * clamp((restY - paw.y) / 48, 0, 1);
+  const o = pose.keyboardReady * clamp((restY - rawPaw.y) / 48, 0, 1);
 
+  // When seated idle (not typing or gripping mouse), align canine paw vertically under shoulder
+  const idleWeight = isCanine
+    ? clamp(1 - Math.max(pose.keyboardReady, side === "left" ? pose.mouseReach : 0), 0, 1)
+    : 0;
+  const paw: Point2D =
+    idleWeight > 0.001
+      ? { x: lerp(rawPaw.x, start.x, idleWeight), y: rawPaw.y }
+      : rawPaw;
+
+  const baseBowX = isCanine ? lerp(4, 1.0, idleWeight) : 4;
+  const baseBowY = isCanine ? lerp(9, 2.5, idleWeight) : 9;
   let ctrl: Point2D = {
-    x: (start.x + paw.x) * 0.5 + (side === "left" ? -1 : 1) * (4 + 20 * o),
-    y: (start.y + paw.y) * 0.5 + 9 + 27 * o,
+    x: (start.x + paw.x) * 0.5 + (side === "left" ? -1 : 1) * (baseBowX + 20 * o),
+    y: (start.y + paw.y) * 0.5 + baseBowY + 27 * o,
   };
 
   let grip = 0;
